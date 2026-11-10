@@ -53,7 +53,9 @@
 </div>
 <nav id="nav"><a href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a class="here" href="03-scene.html">03</a><a href="04-text.html">04</a><button id="mode">crossed</button></nav>
 
-<script>
+<script type="module">
+import * as stereo from "./stereo.js";
+
 window.addEventListener("error", (e) => {
 	document.title = "ERR " + e.message;
 	const note = document.getElementById("note");
@@ -61,8 +63,7 @@ window.addEventListener("error", (e) => {
 });
 
 const params = new URLSearchParams(location.search);
-const cal = { pxPerMm: 3.64, distanceMm: 600, eyeMm: 65, nearMm: 250 };
-try { Object.assign(cal, JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}")); } catch {}
+const cal = stereo.load();
 let crossed = params.get("view") !== "parallel";
 
 const canvas = document.getElementById("pair");
@@ -71,26 +72,16 @@ if (!gl) throw new Error("no webgl on this browser");
 
 // ── what a free-viewed pair costs, in full ───────────────────────────────────────────────
 //
-// The pair sits on the glass at pitch S (panel + gutter). With the viewer's eyes E apart at
-// distance D from the glass, the images fuse at
-//   crossed    d = D E / (S + E)
-//   parallel   d = D E / (E − S), and not at all once S ≥ E.
-// Turning the knob that matters: the eyes cross at d when  S = E (D/d − 1).
+// The pair sits on the glass at pitch S (panel + gutter). The arithmetic is in stereo.js, which
+// every page imports, so no two pages can disagree about it. The shape of it:
+//
+//   crossed    depth = D E / (S + δ + E)     δ the disparity: how much further apart than the
+//   parallel   depth = D E / (E − S − δ)     pitch a point's two images sit. δ > 0 is nearer.
 //
 // An off-axis pair – two cameras b apart, frustums sheared so the convergence plane lands on the
-// same pixel in both – separates a point at depth z by
-//   sep = f b (1/z − 1/P)
-// millimetres, f the panel's focal length in millimetres and P the plane. That point then appears
-// at  E D / (sep + S + E).
-//
-// Two walls follow. Far: sep may not fall below −S, or the eyes would have to turn outward past
-// parallel. Near: the eyes cannot cross nearer than their comfort limit. A pair with a small
-// pitch has only a small far room and needs hyperstereo to show any depth at all - that is the
-// trade this page exists to make visible.
-
-const crossAt = (pitch) => cal.eyeMm * cal.distanceMm / (cal.eyeMm + pitch);
-const appearAt = (sep, pitch) => cal.eyeMm * cal.distanceMm / (sep + pitch + cal.eyeMm);
-const nearRoom = (pitch) => Math.max(0, cal.eyeMm * cal.distanceMm / cal.nearMm - pitch - cal.eyeMm);
+// same pixel in both – separates a point at depth z by  δ = f b (1/z − 1/P)  millimetres, f the
+// panel's focal length and P the plane. That is the one line that turns the scene into disparity,
+// and everything below it is the scene.
 
 let panelMm = 62;       // one image's width on the glass
 let gutterMm = 3;       // the gap between them; the pitch is the two added
@@ -305,7 +296,7 @@ function render() {
 	const focalMm = (shownPanelMm / 2) / Math.tan(HFOV / 2);
 
 	const range = depthRange();
-	const room = nearRoom(realPitch);
+	const room = stereo.rooms(cal, realPitch, crossed).front;
 	const baseline = eyes * cal.eyeMm / 1000;          // metres
 	const separationAt = (z) => focalMm * baseline * (1 / z - 1 / planeM);
 	const nearSep = separationAt(range.near);
@@ -404,22 +395,27 @@ function modelOf(o) {
 
 // ── readout ──────────────────────────────────────────────────────────────────────────────
 function readout(r) {
-	const crossing = crossAt(r.pitch);
+	const crossing = stereo.crossAt(cal, r.pitch);
+	const felt = stereo.rooms(cal, r.pitch, crossed);
 	// Three separate ways for a pair to be unviewable, and they are worth telling apart because
 	// each has a different cure.
 	const crossTooClose = crossing < cal.nearMm;
-	const overNear = r.nearSep > r.room + 0.05;
-	const wallEyed = r.farSep + r.pitch < 0;
+	const overNear = r.nearSep > felt.front + 0.05;
+	const wallEyed = r.farSep < -felt.behind;
+
+	const appears = (sep) => {
+		const d = stereo.appearAt(cal, r.pitch, sep, crossed);
+		return Number.isFinite(d) && d < 1e5 ? Math.round(d) : "∞";
+	};
 
 	document.getElementById("read").innerHTML =
 		`pitch <b>${r.pitch.toFixed(0)}</b> mm · panel <b>${r.panelMm.toFixed(0)}</b>` +
 		(r.fit < 0.999 ? ` · <b>${Math.round(r.fit * 100)}%</b>` : "") + `<br>` +
 		`eyes cross at <b class="${crossTooClose ? "bad" : ""}">${Math.round(crossing)}</b> mm<br>` +
-		`near <b class="${overNear ? "bad" : ""}">+${r.nearSep.toFixed(1)}</b> of <b>+${r.room.toFixed(0)}</b> mm<br>` +
-		`far <b class="${wallEyed ? "bad" : ""}">${r.farSep.toFixed(1)}</b> of <b>−${r.pitch.toFixed(0)}</b> mm<br>` +
+		`near <b class="${overNear ? "bad" : ""}">+${r.nearSep.toFixed(1)}</b> of <b>+${felt.front.toFixed(0)}</b> mm<br>` +
+		`far <b class="${wallEyed ? "bad" : ""}">${r.farSep.toFixed(1)}</b> of <b>−${felt.behind.toFixed(0)}</b> mm<br>` +
 		`baseline <b>${(r.baseline * 1000).toFixed(0)}</b> mm · <b>${eyes.toFixed(1)}×</b> eyes<br>` +
-		`appears <b>${Math.round(appearAt(r.nearSep, r.pitch))}</b> to ` +
-		`<b>${Math.round(Math.min(appearAt(r.farSep, r.pitch), 99999))}</b> mm`;
+		`appears <b>${appears(r.nearSep)}</b> to <b>${appears(r.farSep)}</b> mm`;
 
 	const note = document.getElementById("note");
 	note.className = crossTooClose || overNear || wallEyed ? "bad" : "";

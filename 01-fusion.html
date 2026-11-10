@@ -10,20 +10,28 @@
 	html, body { height: 100%; margin: 0; background: var(--paper); color: var(--ink);
 		font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
 	#stage { position: fixed; inset: 0; }
-	.panel { position: absolute; top: 50%; width: 220px; height: 220px;
+	.panel { position: absolute; top: 50%; width: 232px; height: 232px;
 		transform: translate(-50%, -50%); }
 	canvas { width: 100%; height: 100%; display: block; }
-	#foot { position: fixed; left: 0; right: 0; bottom: 0; height: 64px;
-		display: flex; align-items: center; justify-content: center; gap: 10px; }
+	#foot { position: fixed; left: 0; right: 0; bottom: 0; height: 76px;
+		display: flex; align-items: center; justify-content: center; gap: 26px; }
 	#steps { display: flex; gap: 8px; align-items: center; }
 	.step { width: 26px; height: 3px; background: var(--soft); border: 0; padding: 0;
 		cursor: pointer; border-radius: 2px; }
 	.step.on { background: var(--accent); }
-	#read { position: fixed; right: 14px; top: 12px; color: var(--soft);
-		font-variant-numeric: tabular-nums; letter-spacing: .04em; text-align: right; }
-	#nav { position: fixed; left: 14px; top: 12px; display: flex; gap: 14px; }
+	#read { position: fixed; right: 18px; top: 12px; color: var(--soft); text-align: right;
+		font-variant-numeric: tabular-nums; letter-spacing: .04em; line-height: 1.6; font-size: 12px; }
+	#read b { color: var(--ink); font-weight: 500; }
+	#read .bad { color: var(--accent); }
+	#nav { position: fixed; left: 18px; top: 12px; display: flex; gap: 14px; align-items: baseline; }
 	#nav a { color: var(--soft); text-decoration: none; letter-spacing: .08em; }
 	#nav a.here { color: var(--ink); }
+	#mode { color: var(--soft); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+		margin-left: 8px; cursor: pointer; border: 0; background: 0; padding: 0; font-family: inherit; }
+	#mode:hover { color: var(--ink); }
+	#note { position: fixed; left: 18px; bottom: 92px; max-width: 330px; color: var(--soft);
+		font-size: 12px; line-height: 1.5; }
+	#note.bad { color: var(--accent); }
 </style>
 </head>
 <body>
@@ -31,23 +39,32 @@
 	<div class="panel" id="a"><canvas></canvas></div>
 	<div class="panel" id="b"><canvas></canvas></div>
 </div>
-<div id="foot"><div id="steps"></div></div>
 <div id="read"></div>
-<nav id="nav"><a class="here" href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a href="03-scene.html">03</a><a href="04-text.html">04</a></nav>
+<div id="note"></div>
+<div id="foot"><div id="steps"></div></div>
+<nav id="nav"><a class="here" href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a href="03-scene.html">03</a><a href="04-text.html">04</a><button id="mode">crossed</button></nav>
 
-<script>
-const SIZE = 220;
-const STEPS = [150, 190, 240, 300, 380, 480];
+<script type="module">
+import * as stereo from "./stereo.js";
+
+window.addEventListener("error", (e) => {
+	document.title = "ERR " + e.message;
+	const note = document.getElementById("note");
+	if (note) { note.textContent = e.message + " @ line " + e.lineno; note.className = "bad"; }
+});
+
+const SIZE = 232;
+const STEPS = [150, 190, 240, 300, 380, 480];   // pitches in pixels
 const params = new URLSearchParams(location.search);
 
+const cal = stereo.load();
+let crossed = params.get("view") !== "parallel";
+
 const state = {
-	pitch: Number(params.get("pitch") ?? 240),
-	depth: 44,
+	pitch: Number(params.get("pitch") ?? 240),     // pixels between corresponding points
+	depth: 8,                                       // millimetres of disparity at the near end
 	step: 2,
 };
-
-let cal = { pxPerMm: 3.64, distanceMm: 600, eyeMm: 65 };
-try { Object.assign(cal, JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}")); } catch {}
 
 const panelA = document.getElementById("a");
 const panelB = document.getElementById("b");
@@ -61,16 +78,19 @@ for (const canvas of canvases) {
 }
 
 // eye: -1 draws the image the left eye sees, +1 the right eye's.
-// A feature closer to the viewer sits further right in the left eye's image and further left
-// in the right eye's. That difference is the whole of the depth, so it is the only thing that
-// separates the two panels.
+//
+// The disparity is applied here, in millimetres of glass converted to pixels once, so the number
+// in the readout is the same number the picture was drawn with. A feature nearer than the plane
+// sits further right in the left eye's image and further left in the right eye's; that difference
+// is the whole of the depth.
 function paint(ctx, eye) {
 	const s = SIZE, c = s / 2;
+	const mmToPx = cal.pxPerMm;
 	ctx.clearRect(0, 0, s, s);
 
-	// Fusion lock: identical hairlines and edge ticks in both panels. Zero disparity, so they
-	// are what the eyes hold on to while the beads slide.
-	ctx.strokeStyle = "#d8d1c4";
+	// Fusion lock: identical hairlines and edge ticks in both panels. Zero disparity, so they are
+	// what the eyes hold on to while everything else slides.
+	ctx.strokeStyle = "#ddd6c9";
 	ctx.lineWidth = 1;
 	for (const y of [22, s - 22]) {
 		ctx.beginPath();
@@ -90,23 +110,25 @@ function paint(ctx, eye) {
 	roundRect(ctx, 8, 8, s - 16, s - 16, 18);
 	ctx.stroke();
 
-	// Five beads on one vertical line. Nearness runs +1 (closest) to -1 (farthest); fused, the
-	// column turns into a line receding into the page.
+	// Five beads on one vertical line, nearness running +1 (closest) to -1 (farthest). Fused, the
+	// column becomes a line standing out of the page, and the middle bead stays on the glass.
 	const beads = [1, 0.5, 0, -0.5, -1];
 	const color = ["#a8332a", "#c4682c", "#7a6a4f", "#4e7063", "#3f5f7a"];
 	beads.forEach((near, i) => {
-		const x = c - eye * near * state.depth * 0.5;
-		const y = 46 + i * 32;
+		// The disparity is signed: towards the viewer is positive, which for the left eye's image
+		// means to the right.
+		const offset = -eye * near * state.depth * mmToPx * 0.5;
+		const x = c + offset;
+		const y = 52 + i * 30;
 		ctx.beginPath();
 		ctx.arc(x, y, 9 - i * 0.6, 0, Math.PI * 2);
 		ctx.fillStyle = color[i];
 		ctx.fill();
 	});
 
-	// A ring on the glass with a ball held in front of it: the clearest single test of whether
-	// the fusion is holding. If the ball sits inside the ring, the pair is fused.
-	const ringX = c;
-	const ringY = s - 52;
+	// A ring on the plane with a ball held in front of it: the clearest single test of whether the
+	// fusion is holding. If the ball sits inside the ring, the pair is fused.
+	const ringX = c, ringY = s - 50;
 	ctx.beginPath();
 	ctx.arc(ringX, ringY, 22, 0, Math.PI * 2);
 	ctx.strokeStyle = "#1d1a17";
@@ -114,7 +136,7 @@ function paint(ctx, eye) {
 	ctx.stroke();
 
 	ctx.beginPath();
-	ctx.arc(ringX - eye * state.depth * 0.5, ringY, 5, 0, Math.PI * 2);
+	ctx.arc(ringX - eye * state.depth * mmToPx * 0.5, ringY, 5, 0, Math.PI * 2);
 	ctx.fillStyle = "#a8332a";
 	ctx.fill();
 }
@@ -130,10 +152,9 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 function layout() {
-	// Cross-eye: the left eye's sight line crosses the midline and lands on the RIGHT panel,
-	// so the right panel shows the left eye's image. Parallel viewing is the other way round.
-	const cross = params.get("view") !== "parallel";
-	const rightImage = cross ? 0 : 1;   // panel index fed the right eye's image
+	// Cross-eye: the left eye's sight line crosses the midline and lands on the RIGHT panel, so the
+	// right panel shows the left eye's image. Parallel viewing is the other way round.
+	const rightImage = crossed ? 0 : 1;   // panel index fed the right eye's image
 	const ctxs = canvases.map((c) => c.getContext("2d"));
 	paint(ctxs[rightImage], +1);
 	paint(ctxs[1 - rightImage], -1);
@@ -141,43 +162,62 @@ function layout() {
 	panelA.style.left = `calc(50% - ${state.pitch / 2}px)`;
 	panelB.style.left = `calc(50% + ${state.pitch / 2}px)`;
 
-	const mm = (state.pitch / cal.pxPerMm);
-	const d = cal.distanceMm * cal.eyeMm / (cal.eyeMm + mm);
+	const pitchMm = state.pitch / cal.pxPerMm;
+	const room = stereo.rooms(cal, pitchMm, crossed);
+	const crossing = stereo.crossAt(cal, pitchMm);
+	const overFront = state.depth > room.front;
+	const tooClose = crossing < cal.nearMm;
+
 	document.getElementById("read").innerHTML =
-		`${state.pitch} px · ${mm.toFixed(0)} mm<br>` +
-		`<span style="color:var(--ink)">${d.toFixed(0)} mm</span>`;
+		`pitch <b>${pitchMm.toFixed(0)}</b> mm · ${state.pitch} px<br>` +
+		`eyes cross at <b class="${tooClose ? "bad" : ""}">${Math.round(crossing)}</b> mm<br>` +
+		`near bead <b class="${overFront ? "bad" : ""}">+${state.depth.toFixed(1)}</b> of <b>+${room.front.toFixed(0)}</b> mm`;
+
+	const note = document.getElementById("note");
+	note.className = tooClose || overFront ? "bad" : "";
+	note.textContent = tooClose
+		? "this pitch asks the eyes to cross closer than they can hold · drag the panels wider"
+		: overFront
+			? "the near bead is past what the eyes can fuse here · use a step with a wider pitch"
+			: crossed
+				? "crossed eyes · the left eye takes the right panel"
+				: "parallel eyes · the left eye takes the left panel";
+
+	document.getElementById("mode").textContent = crossed ? "crossed" : "parallel";
 	renderSteps();
 }
 
 const steps = document.getElementById("steps");
-STEPS.forEach((pitch, i) => {
-	const button = document.createElement("button");
-	button.className = "step";
-	button.onclick = () => { state.step = i; state.pitch = pitch; layout(); };
-	steps.appendChild(button);
-});
-
 function renderSteps() {
-	[...steps.children].forEach((el, i) => el.classList.toggle("on", i === state.step));
+	steps.innerHTML = "";
+	STEPS.forEach((pitch, i) => {
+		const button = document.createElement("button");
+		button.className = "step" + (pitch === state.pitch ? " on" : "");
+		button.onclick = () => { state.step = i; state.pitch = pitch; layout(); };
+		steps.appendChild(button);
+	});
 }
 
-let dragging = null;
-window.addEventListener("pointerdown", (e) => { dragging = { x: e.clientX, pitch: state.pitch }; });
-window.addEventListener("pointerup", () => { dragging = null; });
+// Dragging anywhere moves the panels apart or together, which is the one adjustment a first-timer
+// needs. The step buttons are preset pitches for the same thing.
+let dragging = false;
+window.addEventListener("pointerdown", (e) => {
+	if (e.target.closest("#foot, #nav, #mode")) return;
+	dragging = true;
+});
+window.addEventListener("pointerup", () => { dragging = false; });
 window.addEventListener("pointermove", (e) => {
 	if (!dragging) return;
-	state.pitch = Math.max(140, Math.min(900, dragging.pitch + (e.clientX - dragging.x) * 2));
+	state.pitch = Math.max(90, Math.min(600, (e.clientX - window.innerWidth / 2) * 2));
 	layout();
 });
-window.addEventListener("wheel", (e) => {
-	state.depth = Math.max(0, Math.min(90, state.depth - Math.sign(e.deltaY) * 4));
-	layout();
-}, { passive: true });
-window.addEventListener("resize", layout);
 window.addEventListener("keydown", (e) => {
-	const n = Number(e.key);
-	if (n >= 1 && n <= STEPS.length) { state.step = n - 1; state.pitch = STEPS[n - 1]; layout(); }
+	if (e.key === "v") { crossed = !crossed; layout(); }
+	if (e.key === "ArrowRight") { state.pitch = Math.min(600, state.pitch + 10); layout(); }
+	if (e.key === "ArrowLeft") { state.pitch = Math.max(90, state.pitch - 10); layout(); }
 });
+document.getElementById("mode").addEventListener("click", () => { crossed = !crossed; layout(); });
+window.addEventListener("resize", layout);
 
 layout();
 </script>

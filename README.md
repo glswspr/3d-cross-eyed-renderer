@@ -20,34 +20,40 @@ node serve.mjs 8100        then open http://localhost:8100
 
 ## The arithmetic, in one place
 
-A pair on the glass is described by three lengths: the pitch `S` between corresponding points, the
-viewer's eye separation `E`, and the distance `D` to the screen.
+`stereo.js` owns this. Every page imports it, so no two pages can disagree about it.
 
-The eyes must cross where the pitch puts them, and that is the whole of the difficulty:
+A pair sits on the glass with its two images `pitch` millimetres apart. The viewer's eyes are
+`eye` millimetres apart, `distance` millimetres from the glass. One more length describes a point
+in the picture: `near`, how many millimetres its two images sit *closer together* than the pitch.
+`near > 0` is in front of the plane, `near < 0` behind it.
 
 ```
-crossed    d = D E / (S + E)      inward, in front of the glass
-parallel   d = D E / (E − S)      relaxed, behind it, and never once S ≥ E
+crossed    depth = D E / (S + near + E)
+parallel   depth = D E / (E − S + near)
 ```
 
-The inverse is what sets a pitch for a wanted crossing distance: `S = E (D/d − 1)`.
+Both follow from where two sight lines meet, and both give the same answer at `near = 0`: the plane
+the pair was built to fuse at. The inverse sets a pitch for a wanted crossing: `S = E (D/d − 1)`.
 
 An **off-axis** pair — two cameras `b` apart, frustums sheared so the convergence plane lands on the
-same pixel in both — separates a point at depth `z` by
+same pixel in both — turns the scene into that number directly:
 
 ```
-sep = f b (1/z − 1/P)             millimetres of glass
+near = f b (1/z − 1/P)            millimetres of glass
 ```
 
-with `f` the panel's focal length in millimetres and `P` the depth of zero separation. That point
-then appears at `E D / (sep + S + E)`.
+with `f` the panel's focal length and `P` the depth of zero disparity.
 
-Two walls follow, and they are the reason free viewing is fussy:
+The walls are asymmetric, and that is the whole difficulty:
 
-- **Far.** `sep` may not fall below `−S`, or the eyes must turn outward past parallel. A small
-  pitch therefore has almost no far room however deep the scene is.
-- **Near.** The eyes cannot cross nearer than about 250 mm without strain, which caps how much
-  `sep` may spend.
+```
+crossed    in front: near < DE/nearMm − S − E      behind: near > −(S + E)
+parallel   in front: near < DE/nearMm − E + S      behind: near > S − E
+```
+
+A pitch of 65 mm with 65 mm eyes therefore leaves 26 mm of room in front and 130 mm behind when
+crossed — and no room behind at all when parallel. Crossing your eyes buys depth *behind* the
+screen and costs you all of it in front; relaxing them does the opposite.
 
 Shear, never toe-in. Two cameras rotated toward each other leave the images mismatched in height
 near their edges, and eyes refuse that. `03-scene.html` verifies the shear with `?probe=1`: it
@@ -56,14 +62,31 @@ reads `0.00000 mm`.
 
 ## What the prototypes say so far
 
-- A pitch of about 65 mm on a 600 mm viewing distance puts the crossing at 300 mm — close, but that
-  is the nature of crossing your eyes on a monitor. A wider image means a wider pitch and a nearer
-  crossing, so image size and eye strain trade directly against each other.
-- At 1× eye separation the room in `03` shows very little depth. The baseline multiplier is what
-  makes it visible, and it is exactly the same trade television made: widen the baseline, exaggerate
-  the depth, shrink the apparent scale.
-- Parallel viewing is bounded hard: the pitch must stay under the interocular distance, which makes
-  the images small, and any point behind the plane goes wall-eyed.
+Measured on a 3.64 px/mm monitor at 600 mm, 65 mm eye separation.
+
+- A 65 mm pitch puts the crossing at 300 mm, which is close but is simply what crossing your eyes
+  on a monitor means. Widening the pair crosses it nearer still, so image size and eye strain trade
+  directly against each other.
+- At 1× eye separation the room in `03` shows almost no depth. The baseline multiplier is what makes
+  depth visible, and it is the same trade television made: widen the baseline, exaggerate the depth,
+  shrink the apparent scale. At 3× the near crate breaks in front of the glass convincingly.
+- Crossed viewing gives 26 mm of near room and 130 mm of far room at this pitch; parallel viewing
+  gives the reverse and none of the far. Neither is a "better" mode; they are the two halves of one
+  budget.
+- `04` shows why text is the limit: a card can float, but its type stops resolving before its edges
+  do. Anything with small type has to sit at or near zero disparity.
+
+## Where this could go next
+
+The interesting unknowns, in the order they would teach the most:
+
+1. A **depth budget overlay** on `03` — tint each object by how much of the budget it spends, so a
+   scene can be judged rather than measured by hand.
+2. **Animated fusion aids**: a shared, slowly moving feature outside both panels is the standard
+   trick for helping a first-timer lock on. Cheap to add and directly tests usability.
+3. **A pair from a real camera pair** rather than a render, to see whether the same numbers hold on
+   photographic content, where mismatched exposure and focus defeat fusion in ways geometry cannot
+   predict.
 
 ## Conventions
 

@@ -46,7 +46,9 @@
 </div>
 <nav id="nav"><a href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a class="here" href="04-text.html">04</a><button id="mode">crossed</button></nav>
 
-<script>
+<script type="module">
+import * as stereo from "./stereo.js";
+
 window.addEventListener("error", (e) => {
 	document.title = "ERR " + e.message;
 	const note = document.getElementById("note");
@@ -54,8 +56,7 @@ window.addEventListener("error", (e) => {
 });
 
 const params = new URLSearchParams(location.search);
-const cal = { pxPerMm: 3.64, distanceMm: 600, eyeMm: 65, nearMm: 250 };
-try { Object.assign(cal, JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}")); } catch {}
+const cal = stereo.load();
 let crossed = params.get("view") !== "parallel";
 
 const canvas = document.getElementById("pair");
@@ -67,10 +68,6 @@ const ctx = canvas.getContext("2d");
 // cannot: an antialiased glyph that lands half a pixel apart in the two images fuses into a blur,
 // and no amount of squinting fixes it. So the interesting number is not "how deep can the card
 // float" but "how much disparity survives at this type size".
-
-const crossAt = (pitch) => cal.eyeMm * cal.distanceMm / (cal.eyeMm + pitch);
-const nearRoom = (pitch) => Math.max(0, cal.eyeMm * cal.distanceMm / cal.nearMm - pitch - cal.eyeMm);
-const appearAt = (sep, pitch) => cal.eyeMm * cal.distanceMm / (sep + pitch + cal.eyeMm);
 
 let panelMm = 62;
 let gutterMm = 3;
@@ -176,15 +173,18 @@ function render() {
 
 	// The disparity in millimetres is what the eyes pay, and only the room the pitch leaves is
 	// available at the near end.
-	const room = nearRoom(shownPitch);
+	const room = stereo.rooms(cal, shownPitch, crossed).front;
 	const over = cardMm > room;
 
 	document.getElementById("read").innerHTML =
 		`pitch <b>${shownPitch.toFixed(0)}</b> mm · panel <b>${shownPanelMm.toFixed(0)}</b>` +
 		(fit < 0.999 ? ` · <b>${Math.round(fit * 100)}%</b>` : "") + `<br>` +
-		`eyes cross at <b>${Math.round(crossAt(shownPitch))}</b> mm<br>` +
+		`eyes cross at <b>${Math.round(stereo.crossAt(cal, shownPitch))}</b> mm<br>` +
 		`card <b class="${over ? "bad" : ""}">+${cardMm.toFixed(1)}</b> of <b>+${room.toFixed(0)}</b> mm<br>` +
-		`card sits at <b>${Math.round(appearAt(cardMm, shownPitch))}</b> mm`;
+		`card sits at <b>${(() => {
+			const d = stereo.appearAt(cal, shownPitch, cardMm, crossed);
+			return Number.isFinite(d) && d < 1e5 ? Math.round(d) + " mm" : "∞";
+		})()}</b>`;
 
 	const note = document.getElementById("note");
 	note.className = over ? "bad" : "";

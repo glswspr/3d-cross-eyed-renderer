@@ -84,7 +84,7 @@
 	<div class="cell" id="parallel"><span></span><div id="parallelD">—</div>
 		<p>parallel eyes · eyes minus pitch</p></div>
 	<div class="cell" id="budget"><span></span><div id="budgetPx">—</div>
-		<p>widest image at 250 mm</p></div>
+		<p>disparity at the 250 mm limit</p></div>
 </div>
 
 <h2>The pair, at true size</h2>
@@ -99,50 +99,46 @@
 <h2>Seen from the side</h2>
 <div class="side"><svg id="side" viewBox="0 0 900 260" preserveAspectRatio="xMidYMid meet"></svg></div>
 
-<script>
-const stored = (() => {
-	try { return JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}"); } catch { return {}; }
-})();
+<script type="module">
+import * as stereo from "./stereo.js";
 
 const pxmm = document.getElementById("pxmm");
 const distance = document.getElementById("distance");
 const eye = document.getElementById("eye");
 const pitch = document.getElementById("pitch");
 
-if (stored.pxPerMm) pxmm.value = stored.pxPerMm.toFixed(3);
-if (stored.distanceMm) distance.value = stored.distanceMm;
-if (stored.eyeMm) eye.value = stored.eyeMm;
+const stored = stereo.load();
+pxmm.value = stored.pxPerMm.toFixed(3);
+distance.value = stored.distanceMm;
+eye.value = stored.eyeMm;
 
 function read() {
 	return {
 		pxPerMm: Math.max(0.5, Number(pxmm.value) || 3.64),
 		distanceMm: Math.max(80, Number(distance.value) || 600),
 		eyeMm: Math.max(30, Number(eye.value) || 65),
+		nearMm: stored.nearMm,
 		pitchMm: Math.max(1, Number(pitch.value) || 65),
 	};
 }
 
 function compute() {
 	const c = read();
-	// Eyes converge at d when the two images of the converged point are separated by
-	// S = E (D/d - 1). Solving for d with the images on the glass:
-	//   crossed  (each eye looks at the other image)  d = D E / (E + S)
-	//   parallel (each eye looks at its own image)    d = D E / (E - S)  for S < E
-	const crossD = c.distanceMm * c.eyeMm / (c.eyeMm + c.pitchMm);
+	const crossD = stereo.crossAt(c, c.pitchMm);
 	const parallelD = c.pitchMm < c.eyeMm
 		? c.distanceMm * c.eyeMm / (c.eyeMm - c.pitchMm)
 		: Infinity;
-	// A near limit of 250 mm is where most people stop converging comfortably. The disparity
-	// that reaches it is the only disparity the scene may use.
-	const budgetMm = c.eyeMm * (c.distanceMm / 250 - 1);
+	// The disparity the eyes can pay before they must cross nearer than the comfort limit. It is
+	// independent of the pitch, which is why it is the number a scene has to fit inside.
+	const budgetMm = Math.max(0, c.eyeMm * (c.distanceMm / c.nearMm - 1));
 	return { ...c, crossD, parallelD, budgetMm };
 }
 
 function render() {
 	const c = compute();
-	localStorage.setItem("stereo.calibration", JSON.stringify({
+	stereo.save({
 		pxPerMm: c.pxPerMm, distanceMm: c.distanceMm, eyeMm: c.eyeMm,
-	}));
+	});
 
 	document.getElementById("bar").style.width = (100 * c.pxPerMm) + "px";
 	const barWidth = 100 * c.pxPerMm;
