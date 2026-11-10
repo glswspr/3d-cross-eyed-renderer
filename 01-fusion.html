@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>01 · fusion</title>
 <style>
@@ -164,13 +165,13 @@ function layout() {
 
 	const pitchMm = state.pitch / cal.pxPerMm;
 	const room = stereo.rooms(cal, pitchMm, crossed);
-	const crossing = stereo.crossAt(cal, pitchMm);
+	const crossing = stereo.crossAt(cal, pitchMm, crossed);
 	const overFront = state.depth > room.front;
-	const tooClose = crossing < cal.nearMm;
+	const tooClose = crossed && crossing < cal.nearMm;
 
 	document.getElementById("read").innerHTML =
 		`pitch <b>${pitchMm.toFixed(0)}</b> mm · ${state.pitch} px<br>` +
-		`eyes cross at <b class="${tooClose ? "bad" : ""}">${Math.round(crossing)}</b> mm<br>` +
+		`eyes ${crossed ? "cross" : "relax"} to <b class="${tooClose ? "bad" : ""}">${Number.isFinite(crossing) ? Math.round(crossing) + " mm" : "∞"}</b><br>` +
 		`near bead <b class="${overFront ? "bad" : ""}">+${state.depth.toFixed(1)}</b> of <b>+${room.front.toFixed(0)}</b> mm`;
 
 	const note = document.getElementById("note");
@@ -218,6 +219,10 @@ window.addEventListener("keydown", (e) => {
 });
 document.getElementById("mode").addEventListener("click", () => { crossed = !crossed; layout(); });
 window.addEventListener("resize", layout);
+
+// A pair opened straight into parallel needs a pitch under the interocular distance or it cannot
+// fuse at all, so it is narrowed to something viewable rather than left impossible.
+if (!crossed) state.pitch = Math.min(state.pitch, Math.round(cal.eyeMm * 0.62 * cal.pxPerMm));
 
 layout();
 </script>

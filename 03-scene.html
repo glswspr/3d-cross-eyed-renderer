@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>03 · scene</title>
 <style>
@@ -395,11 +396,11 @@ function modelOf(o) {
 
 // ── readout ──────────────────────────────────────────────────────────────────────────────
 function readout(r) {
-	const crossing = stereo.crossAt(cal, r.pitch);
+	const crossing = stereo.crossAt(cal, r.pitch, crossed);
 	const felt = stereo.rooms(cal, r.pitch, crossed);
 	// Three separate ways for a pair to be unviewable, and they are worth telling apart because
 	// each has a different cure.
-	const crossTooClose = crossing < cal.nearMm;
+	const crossTooClose = crossed && crossing < cal.nearMm;
 	const overNear = r.nearSep > felt.front + 0.05;
 	const wallEyed = r.farSep < -felt.behind;
 
@@ -411,9 +412,10 @@ function readout(r) {
 	document.getElementById("read").innerHTML =
 		`pitch <b>${r.pitch.toFixed(0)}</b> mm · panel <b>${r.panelMm.toFixed(0)}</b>` +
 		(r.fit < 0.999 ? ` · <b>${Math.round(r.fit * 100)}%</b>` : "") + `<br>` +
-		`eyes cross at <b class="${crossTooClose ? "bad" : ""}">${Math.round(crossing)}</b> mm<br>` +
+		`eyes ${crossed ? "cross" : "relax"} to <b class="${crossTooClose ? "bad" : ""}">${Number.isFinite(crossing) ? Math.round(crossing) + " mm" : "∞"}</b><br>` +
 		`near <b class="${overNear ? "bad" : ""}">+${r.nearSep.toFixed(1)}</b> of <b>+${felt.front.toFixed(0)}</b> mm<br>` +
-		`far <b class="${wallEyed ? "bad" : ""}">${r.farSep.toFixed(1)}</b> of <b>−${felt.behind.toFixed(0)}</b> mm<br>` +
+		`far <b class="${wallEyed ? "bad" : ""}">${r.farSep.toFixed(1)}</b> of ` +
+		`<b>${felt.behind < 0.5 ? "none" : "−" + felt.behind.toFixed(0)}</b> mm<br>` +
 		`baseline <b>${(r.baseline * 1000).toFixed(0)}</b> mm · <b>${eyes.toFixed(1)}×</b> eyes<br>` +
 		`appears <b>${appears(r.nearSep)}</b> to <b>${appears(r.farSep)}</b> mm`;
 
@@ -455,13 +457,30 @@ depthInput.addEventListener("input", () => { eyes = Number(depthInput.value) / 1
 planeInput.addEventListener("input", () => {
 	planeM = Number(planeInput.value) / 10; buildScene(); syncControls(); render();
 });
-document.getElementById("mode").addEventListener("click", () => { crossed = !crossed; syncControls(); render(); });
+// Switching to parallel has a condition attached: the pitch must stay under the interocular
+// distance or nothing fuses at all, so the switch narrows the pair enough to be viewable instead
+// of leaving a pair that cannot work.
+function setMode(next) {
+	crossed = next;
+	if (!crossed) {
+		const comfortable = cal.eyeMm * 0.62;
+		if (panelMm + gutterMm >= cal.eyeMm * 0.98) {
+			panelMm = Math.max(24, Math.round(comfortable - gutterMm));
+			panelInput.value = panelMm;
+		}
+	}
+	syncControls();
+	render();
+}
+
+document.getElementById("mode").addEventListener("click", () => setMode(!crossed));
 window.addEventListener("resize", () => render());
-window.addEventListener("keydown", (e) => { if (e.key === "v") { crossed = !crossed; syncControls(); render(); } });
+window.addEventListener("keydown", (e) => { if (e.key === "v") setMode(!crossed); });
 
 buildScene();
-syncControls();
-render();
+// A pair opened straight into parallel needs the same narrowing the switch does, or it opens at a
+// pitch that cannot fuse.
+setMode(crossed);
 
 // ?probe=1 states the one thing the eye cannot check: whether the convergence plane lands on the
 // same pixel in both images. Everything else here is judged by looking at it.

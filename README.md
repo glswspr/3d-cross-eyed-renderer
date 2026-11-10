@@ -70,9 +70,11 @@ Measured on a 3.64 px/mm monitor at 600 mm, 65 mm eye separation.
 - At 1× eye separation the room in `03` shows almost no depth. The baseline multiplier is what makes
   depth visible, and it is the same trade television made: widen the baseline, exaggerate the depth,
   shrink the apparent scale. At 3× the near crate breaks in front of the glass convincingly.
-- Crossed viewing gives 26 mm of near room and 130 mm of far room at this pitch; parallel viewing
-  gives the reverse and none of the far. Neither is a "better" mode; they are the two halves of one
-  budget.
+- Crossed viewing gives 26 mm of near room and 130 mm of far room at a 65 mm pitch; parallel viewing
+  gives the reverse and none of the far at the same pitch. A pitch of 40 mm, which is what parallel
+  actually needs, relaxes the eyes to 1560 mm and leaves 131 mm in front and 25 mm behind. Neither
+  mode is "better"; they are the two halves of one budget, and switching modes has to change the
+  pitch, not just the eye order.
 - `04` shows why text is the limit: a card can float, but its type stops resolving before its edges
   do. Anything with small type has to sit at or near zero disparity.
 

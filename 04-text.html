@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>04 · text</title>
 <style>
@@ -179,7 +180,7 @@ function render() {
 	document.getElementById("read").innerHTML =
 		`pitch <b>${shownPitch.toFixed(0)}</b> mm · panel <b>${shownPanelMm.toFixed(0)}</b>` +
 		(fit < 0.999 ? ` · <b>${Math.round(fit * 100)}%</b>` : "") + `<br>` +
-		`eyes cross at <b>${Math.round(stereo.crossAt(cal, shownPitch))}</b> mm<br>` +
+		`eyes ${crossed ? "cross" : "relax"} to <b>${(() => { const d = stereo.crossAt(cal, shownPitch, crossed); return Number.isFinite(d) ? Math.round(d) + " mm" : "∞"; })()}</b><br>` +
 		`card <b class="${over ? "bad" : ""}">+${cardMm.toFixed(1)}</b> of <b>+${room.toFixed(0)}</b> mm<br>` +
 		`card sits at <b>${(() => {
 			const d = stereo.appearAt(cal, shownPitch, cardMm, crossed);
@@ -216,12 +217,26 @@ panelInput.addEventListener("input", () => { panelMm = Number(panelInput.value);
 gutterInput.addEventListener("input", () => { gutterMm = Number(gutterInput.value); syncControls(); render(); });
 cardInput.addEventListener("input", () => { cardMm = Number(cardInput.value) / 100; syncControls(); render(); });
 typeInput.addEventListener("input", () => { typeScale = Number(typeInput.value) / 100; syncControls(); render(); });
-document.getElementById("mode").addEventListener("click", () => { crossed = !crossed; syncControls(); render(); });
+// Parallel needs a pitch under the interocular distance or nothing fuses, so switching narrows the
+// pair rather than leaving one that cannot work.
+function setMode(next) {
+	crossed = next;
+	if (!crossed && panelMm + gutterMm >= cal.eyeMm * 0.98) {
+		panelMm = Math.max(24, Math.round(cal.eyeMm * 0.62 - gutterMm));
+		panelInput.value = panelMm;
+	}
+	syncControls();
+	render();
+}
+
+document.getElementById("mode").addEventListener("click", () => setMode(!crossed));
 window.addEventListener("resize", render);
-window.addEventListener("keydown", (e) => { if (e.key === "v") { crossed = !crossed; syncControls(); render(); } });
+window.addEventListener("keydown", (e) => { if (e.key === "v") setMode(!crossed); });
 
 syncControls();
-render();
+// A pair opened straight into parallel needs the same narrowing the switch does, or it opens at a
+// pitch that cannot fuse.
+setMode(crossed);
 </script>
 </body>
 </html>

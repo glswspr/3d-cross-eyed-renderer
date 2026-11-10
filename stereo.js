@@ -34,8 +34,12 @@ export function save(cal) {
 	}));
 }
 
-// Where the eyes must cross for a pair laid out at this pitch, with nothing displaced.
-export const crossAt = (cal, pitch) => cal.distanceMm * cal.eyeMm / (pitch + cal.eyeMm);
+// Where a pair laid out at this pitch merges with nothing displaced. Crossed, the sight lines meet
+// in front of the glass; parallel, they meet behind it, and not at all once the pitch reaches the
+// interocular distance.
+export const crossAt = (cal, pitch, crossed = true) => crossed
+	? cal.distanceMm * cal.eyeMm / (pitch + cal.eyeMm)
+	: (pitch < cal.eyeMm ? cal.distanceMm * cal.eyeMm / (cal.eyeMm - pitch) : Infinity);
 
 // Where a point carrying `near` millimetres of disparity appears, measured from the eyes.
 export function appearAt(cal, pitch, near, crossed) {
