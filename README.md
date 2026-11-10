@@ -75,6 +75,10 @@ Measured on a 3.64 px/mm monitor at 600 mm, 65 mm eye separation.
   actually needs, relaxes the eyes to 1560 mm and leaves 131 mm in front and 25 mm behind. Neither
   mode is "better"; they are the two halves of one budget, and switching modes has to change the
   pitch, not just the eye order.
+- **Sitting back buys image size.** The pitch that crosses at a comfortable distance scales with the
+  viewing distance, so at 1200 mm instead of 600 mm a 130 mm pair still crosses at 400 mm and carries
+  117 mm of near room. If the pair looks too small to fuse, the answer is to move back and recalibrate,
+  not to shrink the picture.
 - `04` shows why text is the limit: a card can float, but its type stops resolving before its edges
   do. Anything with small type has to sit at or near zero disparity.
 
