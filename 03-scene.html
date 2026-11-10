@@ -11,6 +11,14 @@
 		font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
 	#wrap { position: fixed; inset: 0; display: grid; place-items: center; padding-bottom: 24px; }
 	#pair { display: block; }
+	#ruler { height: 1px; background: var(--soft); position: relative; margin-top: 10px; }
+	#ruler span { position: absolute; left: 50%; top: 4px; transform: translateX(-50%);
+		font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--soft);
+		white-space: nowrap; }
+	#ruler::before, #ruler::after { content: ""; position: absolute; top: -3px; width: 1px;
+		height: 7px; background: var(--soft); }
+	#ruler::before { left: 0; } #ruler::after { right: 0; }
+	#stack { display: grid; justify-items: center; }
 	#read { position: fixed; right: 18px; top: 12px; text-align: right; color: var(--soft);
 		font-variant-numeric: tabular-nums; line-height: 1.65; font-size: 12px; }
 	#read b { color: var(--ink); font-weight: 500; }
@@ -34,13 +42,13 @@
 </style>
 </head>
 <body>
-<div id="wrap"><canvas id="pair"></canvas></div>
+<div id="wrap"><div id="stack"><canvas id="pair"></canvas><div id="ruler"><span id="rulerText"></span></div></div></div>
 <div id="read"></div>
 <div id="note"></div>
 <div id="controls">
 	<div class="ctl"><label>panel</label><input id="panel" type="range" min="30" max="140" value="62"><output id="panelOut"></output></div>
 	<div class="ctl"><label>gutter</label><input id="gutter" type="range" min="0" max="60" value="3"><output id="gutterOut"></output></div>
-	<div class="ctl"><label>depth</label><input id="depth" type="range" min="0" max="600" value="100"><output id="depthOut"></output></div>
+	<div class="ctl"><label>depth</label><input id="depth" type="range" min="0" max="600" value="300"><output id="depthOut"></output></div>
 	<div class="ctl"><label>plane</label><input id="plane" type="range" min="8" max="80" value="16"><output id="planeOut"></output></div>
 </div>
 <nav id="nav"><a href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a class="here" href="03-scene.html">03</a><button id="mode">crossed</button></nav>
@@ -86,7 +94,7 @@ const nearRoom = (pitch) => Math.max(0, cal.eyeMm * cal.distanceMm / cal.nearMm 
 
 let panelMm = 62;       // one image's width on the glass
 let gutterMm = 3;       // the gap between them; the pitch is the two added
-let eyes = 1;           // the baseline, as a multiple of the viewer's own eye separation
+let eyes = 3;           // the baseline, as a multiple of the viewer's own eye separation
 let planeM = 1.6;       // metres to zero separation, in scene units
 const HFOV = 45 * Math.PI / 180;
 
@@ -330,6 +338,12 @@ function render() {
 	canvas.style.height = Math.round(heightPx) + "px";
 	canvas.width = Math.round(totalPx * fit * dpr);
 	canvas.height = Math.round(heightPx * dpr);
+
+	// A ruler under the pair, at the same physical scale: the pitch is small on a monitor, and
+	// without this the pair reads as "too small to matter" instead of "this big, at true size".
+	const ruler = document.getElementById("ruler");
+	ruler.style.width = Math.round(totalPx * fit) + "px";
+	document.getElementById("rulerText").textContent = `${realPitch.toFixed(0)} mm pitch`;
 
 	const sky = [0.89, 0.91, 0.91];
 	gl.viewport(0, 0, canvas.width, canvas.height);
