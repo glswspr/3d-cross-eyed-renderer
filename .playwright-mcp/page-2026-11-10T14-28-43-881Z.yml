@@ -1,0 +1,29 @@
+- generic [active] [ref=f3e1]:
+  - generic [ref=f3e2]: 65 mm pitch
+  - generic [ref=f3e7]: pitch 65 mm · panel 62eyes cross at 300 mmnear +9.6 of +26 mmfar -4.3 of −65 mmbaseline 195 mm · 3.0× eyesappears 279 to 310 mm
+  - generic [ref=f3e8]: crossed eyes · what stands nearer than the post floats off the glass
+  - generic [ref=f3e9]:
+    - generic [ref=f3e10]:
+      - generic [ref=f3e11]: panel
+      - slider [ref=f3e12]: "62"
+      - status [ref=f3e13]: 62 mm
+    - generic [ref=f3e14]:
+      - generic [ref=f3e15]: gutter
+      - slider [ref=f3e16]: "3"
+      - status [ref=f3e17]: 3 mm
+    - generic [ref=f3e18]:
+      - generic [ref=f3e19]: depth
+      - slider [ref=f3e20]: "300"
+      - status [ref=f3e21]: 3.0×
+    - generic [ref=f3e22]:
+      - generic [ref=f3e23]: plane
+      - slider [ref=f3e24]: "16"
+      - status [ref=f3e25]: 1.60 m
+  - navigation [ref=f3e26]:
+    - link "01" [ref=f3e27] [cursor=pointer]:
+      - /url: 01-fusion.html
+    - link "02" [ref=f3e28] [cursor=pointer]:
+      - /url: 02-calibration.html
+    - link "03" [ref=f3e29] [cursor=pointer]:
+      - /url: 03-scene.html
+    - button "crossed" [ref=f3e30] [cursor=pointer]

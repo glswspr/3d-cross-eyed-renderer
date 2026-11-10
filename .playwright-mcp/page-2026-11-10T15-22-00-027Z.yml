@@ -1,0 +1,28 @@
+- generic [active] [ref=f9e1]:
+  - generic [ref=f9e5]: pitch 65 mm · panel 62eyes cross at 300 mmcard +0.6 of +26 mmcard sits at 299 mm
+  - generic [ref=f9e6]: the card should float just off the glass · the small type is the test, not the shape
+  - generic [ref=f9e7]:
+    - generic [ref=f9e8]:
+      - generic [ref=f9e9]: panel
+      - slider [ref=f9e10]: "62"
+      - status [ref=f9e11]: 62 mm
+    - generic [ref=f9e12]:
+      - generic [ref=f9e13]: gutter
+      - slider [ref=f9e14]: "3"
+      - status [ref=f9e15]: 3 mm
+    - generic [ref=f9e16]:
+      - generic [ref=f9e17]: card
+      - slider [ref=f9e18]: "60"
+      - status [ref=f9e19]: 0.6 mm
+    - generic [ref=f9e20]:
+      - generic [ref=f9e21]: type
+      - slider [ref=f9e22]: "100"
+      - status [ref=f9e23]: 100%
+  - navigation [ref=f9e24]:
+    - link "01" [ref=f9e25] [cursor=pointer]:
+      - /url: 01-fusion.html
+    - link "02" [ref=f9e26] [cursor=pointer]:
+      - /url: 02-calibration.html
+    - link "04" [ref=f9e27] [cursor=pointer]:
+      - /url: 04-text.html
+    - button "crossed" [ref=f9e28] [cursor=pointer]

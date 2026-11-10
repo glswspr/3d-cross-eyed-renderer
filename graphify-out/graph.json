@@ -1,0 +1,183 @@
+{
+  "directed": false,
+  "multigraph": false,
+  "graph": {
+    "schema_version": 1,
+    "graphify_version": "0.9.80"
+  },
+  "nodes": [
+    {
+      "id": "serve",
+      "label": "serve.mjs",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "Community 0",
+      "file_type": "code",
+      "norm_label": "serve.mjs",
+      "source_file": "serve.mjs",
+      "source_location": "L1"
+    },
+    {
+      "id": "serve_kinds",
+      "label": "KINDS",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "Community 0",
+      "file_type": "code",
+      "norm_label": "kinds",
+      "source_file": "serve.mjs",
+      "source_location": "L10"
+    },
+    {
+      "id": "serve_port",
+      "label": "PORT",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "Community 0",
+      "file_type": "code",
+      "norm_label": "port",
+      "source_file": "serve.mjs",
+      "source_location": "L9"
+    },
+    {
+      "id": "serve_root",
+      "label": "ROOT",
+      "_origin": "ast",
+      "community": 0,
+      "community_name": "Community 0",
+      "file_type": "code",
+      "norm_label": "root",
+      "source_file": "serve.mjs",
+      "source_location": "L8"
+    },
+    {
+      "id": "ref_node_fs",
+      "label": "ref_node_fs",
+      "community": 0,
+      "community_name": "Community 0",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "ref_node_fs",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "ref_node_http",
+      "label": "ref_node_http",
+      "community": 0,
+      "community_name": "Community 0",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "ref_node_http",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "ref_node_path",
+      "label": "ref_node_path",
+      "community": 0,
+      "community_name": "Community 0",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "ref_node_path",
+      "source_file": "",
+      "type": "external"
+    },
+    {
+      "id": "ref_node_url",
+      "label": "ref_node_url",
+      "community": 0,
+      "community_name": "Community 0",
+      "external": true,
+      "file_type": "concept",
+      "norm_label": "ref_node_url",
+      "source_file": "",
+      "type": "external"
+    }
+  ],
+  "links": [
+    {
+      "source": "serve",
+      "target": "ref_node_http",
+      "relation": "imports_from",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "serve.mjs",
+      "source_location": "L3",
+      "weight": 1.0
+    },
+    {
+      "source": "serve",
+      "target": "ref_node_fs",
+      "relation": "imports_from",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "serve.mjs",
+      "source_location": "L4",
+      "weight": 1.0
+    },
+    {
+      "source": "serve",
+      "target": "ref_node_path",
+      "relation": "imports_from",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "serve.mjs",
+      "source_location": "L5",
+      "weight": 1.0
+    },
+    {
+      "source": "serve",
+      "target": "ref_node_url",
+      "relation": "imports_from",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "context": "import",
+      "source_file": "serve.mjs",
+      "source_location": "L6",
+      "weight": 1.0
+    },
+    {
+      "source": "serve",
+      "target": "serve_kinds",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "serve.mjs",
+      "source_location": "L10",
+      "weight": 1.0
+    },
+    {
+      "source": "serve",
+      "target": "serve_root",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "serve.mjs",
+      "source_location": "L8",
+      "weight": 1.0
+    },
+    {
+      "source": "serve",
+      "target": "serve_port",
+      "relation": "contains",
+      "_origin": "ast",
+      "confidence": "EXTRACTED",
+      "confidence_score": 1.0,
+      "source_file": "serve.mjs",
+      "source_location": "L9",
+      "weight": 1.0
+    }
+  ],
+  "hyperedges": [],
+  "built_at_commit": "d906e2def828042ef9f0a4c8dd59faa8fc7b9205"
+}

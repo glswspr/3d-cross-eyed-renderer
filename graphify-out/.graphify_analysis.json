@@ -1,0 +1,42 @@
+{
+  "communities": {
+    "0": [
+      "ref_node_fs",
+      "ref_node_http",
+      "ref_node_path",
+      "ref_node_url",
+      "serve",
+      "serve_kinds",
+      "serve_port",
+      "serve_root"
+    ]
+  },
+  "cohesion": {
+    "0": 0.25
+  },
+  "gods": [
+    {
+      "id": "serve_kinds",
+      "label": "KINDS",
+      "degree": 1
+    },
+    {
+      "id": "serve_port",
+      "label": "PORT",
+      "degree": 1
+    },
+    {
+      "id": "serve_root",
+      "label": "ROOT",
+      "degree": 1
+    }
+  ],
+  "surprises": [],
+  "questions": [
+    {
+      "type": "isolated_nodes",
+      "question": "What connects `KINDS`, `PORT`, `ROOT` to the rest of the system?",
+      "why": "3 weakly-connected nodes found - possible documentation gaps or missing edges."
+    }
+  ]
+}

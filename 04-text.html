@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>04 · text</title>
+<style>
+	:root { --paper: #f6f3ec; --ink: #1d1a17; --soft: #b9b1a4; --accent: #a8332a; --line: #ded7c9; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink);
+		font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+	#wrap { position: fixed; inset: 0; display: grid; place-items: center; padding-bottom: 24px; }
+	#stack { display: grid; justify-items: center; }
+	canvas { display: block; }
+	#read { position: fixed; right: 18px; top: 12px; text-align: right; color: var(--soft);
+		font-variant-numeric: tabular-nums; line-height: 1.65; font-size: 12px; }
+	#read b { color: var(--ink); font-weight: 500; }
+	#read .bad { color: var(--accent); }
+	#controls { position: fixed; left: 0; right: 0; bottom: 0; padding: 13px 20px 16px;
+		display: flex; gap: 22px; align-items: center; justify-content: center;
+		border-top: 1px solid var(--line); background: var(--paper); }
+	.ctl { display: flex; align-items: center; gap: 9px; }
+	.ctl label { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+	input[type=range] { width: 98px; accent-color: var(--accent); }
+	.ctl output { font-variant-numeric: tabular-nums; min-width: 50px; }
+	#nav { position: fixed; left: 18px; top: 12px; display: flex; gap: 14px; align-items: baseline; }
+	#nav a { color: var(--soft); text-decoration: none; letter-spacing: .08em; }
+	#nav a.here { color: var(--ink); }
+	#mode { color: var(--soft); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+		margin-left: 8px; cursor: pointer; border: 0; background: 0; padding: 0; font-family: inherit; }
+	#mode:hover { color: var(--ink); }
+	#note { position: fixed; left: 18px; bottom: 74px; max-width: 340px; color: var(--soft);
+		font-size: 12px; line-height: 1.5; }
+	#note.bad { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stack"><canvas id="pair"></canvas></div></div>
+<div id="read"></div>
+<div id="note"></div>
+<div id="controls">
+	<div class="ctl"><label>panel</label><input id="panel" type="range" min="30" max="120" value="62"><output id="panelOut"></output></div>
+	<div class="ctl"><label>gutter</label><input id="gutter" type="range" min="0" max="40" value="3"><output id="gutterOut"></output></div>
+	<div class="ctl"><label>card</label><input id="card" type="range" min="0" max="300" value="1000"><output id="cardOut"></output></div>
+	<div class="ctl"><label>type</label><input id="type" type="range" min="70" max="150" value="100"><output id="typeOut"></output></div>
+</div>
+<nav id="nav"><a href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a class="here" href="04-text.html">04</a><button id="mode">crossed</button></nav>
+
+<script>
+window.addEventListener("error", (e) => {
+	document.title = "ERR " + e.message;
+	const note = document.getElementById("note");
+	if (note) { note.textContent = e.message + " @ line " + e.lineno; note.className = "bad"; }
+});
+
+const params = new URLSearchParams(location.search);
+const cal = { pxPerMm: 3.64, distanceMm: 600, eyeMm: 65, nearMm: 250 };
+try { Object.assign(cal, JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}")); } catch {}
+let crossed = params.get("view") !== "parallel";
+
+const canvas = document.getElementById("pair");
+const ctx = canvas.getContext("2d");
+
+// ── the question this prototype asks ─────────────────────────────────────────────────────
+//
+// A scene can survive a stereo pair because the eye invents the parts it cannot resolve. Text
+// cannot: an antialiased glyph that lands half a pixel apart in the two images fuses into a blur,
+// and no amount of squinting fixes it. So the interesting number is not "how deep can the card
+// float" but "how much disparity survives at this type size".
+
+const crossAt = (pitch) => cal.eyeMm * cal.distanceMm / (cal.eyeMm + pitch);
+const nearRoom = (pitch) => Math.max(0, cal.eyeMm * cal.distanceMm / cal.nearMm - pitch - cal.eyeMm);
+const appearAt = (sep, pitch) => cal.eyeMm * cal.distanceMm / (sep + pitch + cal.eyeMm);
+
+let panelMm = 62;
+let gutterMm = 3;
+let cardMm = 10.0;     // millimetres of disparity the card carries, which is its apparent depth
+let typeScale = 1;
+
+// ── drawing: one page, drawn twice at two slightly different offsets ─────────────────────
+function drawPanel(target, disparity) {
+	const w = target.canvas.width, h = target.canvas.height;
+	const s = w / panelMm;                      // device pixels per millimetre of glass
+	const d = disparity * s;                    // the disparity, in device pixels
+	const half = d / 2;
+
+	target.ctx.setTransform(1, 0, 0, 1, 0, 0);
+	target.ctx.fillStyle = "#fbf9f4";
+	target.ctx.fillRect(0, 0, w, h);
+
+	// Every layer that must fuse sits at zero disparity and is drawn at the same place in both
+	// panels. Anything the viewer has to judge by reading is a layer.
+	const pad = 0.08 * w;
+
+	target.ctx.fillStyle = "#1d1a17";
+	target.ctx.textBaseline = "top";
+	target.ctx.font = `600 ${Math.round(0.062 * w * typeScale)}px "Segoe UI", system-ui, sans-serif`;
+	target.ctx.fillText("Reading depth", pad, pad);
+
+	target.ctx.fillStyle = "#8d8577";
+	target.ctx.font = `${Math.round(0.038 * w * typeScale)}px "Segoe UI", system-ui, sans-serif`;
+	const lede = ["Small type is the hardest test", "of a stereo pair. Letters", "cannot be guessed at."];
+	lede.forEach((line, i) => target.ctx.fillText(line, pad, pad + 0.105 * w + i * 0.052 * w));
+
+	// The card is the layer that moves. Its own text is drawn with it, so the reader has to
+	// resolve that text at a disparity - which is the whole point.
+	const cardW = 0.70 * w, cardH = 0.26 * w;
+	const cardX = (w - cardW) / 2 + (target.eye === -1 ? -half : half);
+	const cardY = h - pad - cardH;
+
+	target.ctx.fillStyle = "#f1ece1";
+	target.ctx.fillRect(cardX, cardY, cardW, cardH);
+	target.ctx.strokeStyle = "#d8d1c4";
+	target.ctx.lineWidth = 1;
+	target.ctx.strokeRect(cardX + 0.5, cardY + 0.5, cardW - 1, cardH - 1);
+
+	target.ctx.fillStyle = "#1d1a17";
+	target.ctx.font = `500 ${Math.round(0.042 * w * typeScale)}px "Segoe UI", system-ui, sans-serif`;
+	target.ctx.fillText("Fuse, then read this", cardX + 0.04 * w, cardY + 0.05 * w);
+
+	target.ctx.fillStyle = "#8d8577";
+	target.ctx.font = `${Math.round(0.028 * w * typeScale)}px "Segoe UI", system-ui, sans-serif`;
+	target.ctx.fillText("the card floats toward you", cardX + 0.04 * w, cardY + 0.10 * w);
+	target.ctx.fillText("by the card amount", cardX + 0.04 * w, cardY + 0.14 * w);
+
+	// A hairline round the page: zero disparity, so it is what the eyes hold on to.
+	target.ctx.strokeStyle = "#1d1a17";
+	target.ctx.lineWidth = 1.5;
+	target.ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
+}
+
+// ── render ───────────────────────────────────────────────────────────────────────────────
+function render() {
+	const pitch = panelMm + gutterMm;
+	const panelPx = panelMm * cal.pxPerMm;
+	const gutterPx = gutterMm * cal.pxPerMm;
+	const totalPx = panelPx * 2 + gutterPx;
+
+	const fit = Math.min(1, (window.innerWidth - 36) / totalPx);
+	const shownPanelMm = panelMm * fit;
+	const shownPitch = shownPanelMm + gutterMm * fit;
+
+	// The page is portrait, so its height is its width times a fixed shape.
+	const heightPx = Math.min(window.innerHeight - 150, shownPanelMm * cal.pxPerMm * 1.24);
+	const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+	canvas.style.width = Math.round(totalPx * fit) + "px";
+	canvas.style.height = Math.round(heightPx) + "px";
+	canvas.width = Math.round(totalPx * fit * dpr);
+	canvas.height = Math.round(heightPx * dpr);
+
+	const panelDevice = Math.round(shownPanelMm * cal.pxPerMm * dpr);
+	const gapDevice = Math.round(gutterMm * fit * cal.pxPerMm * dpr);
+
+	// Two scratch buffers hold the left and right pages; the visible canvas just places them, so
+	// the disparity is applied once, in the drawing, and not again in the layout.
+	const page = (eye) => {
+		const c = document.createElement("canvas");
+		c.width = panelDevice;
+		c.height = canvas.height;
+		const target = { canvas: c, ctx: c.getContext("2d"), width: c.width, eye };
+		drawPanel(target, cardMm * (shownPanelMm / panelMm));
+		return c;
+	};
+
+	// Crossed eyes: the left eye looks at the RIGHT image, so the right panel carries the left
+	// eye's picture.
+	const leftEyePage = page(-1);
+	const rightEyePage = page(1);
+	ctx.setTransform(1, 0, 0, 1, 0, 0);
+	ctx.clearRect(0, 0, canvas.width, canvas.height);
+	ctx.fillStyle = "#e6e2d8";
+	ctx.fillRect(0, 0, canvas.width, canvas.height);
+	ctx.drawImage(crossed ? rightEyePage : leftEyePage, 0, 0);
+	ctx.drawImage(crossed ? leftEyePage : rightEyePage, panelDevice + gapDevice, 0);
+
+	// The disparity in millimetres is what the eyes pay, and only the room the pitch leaves is
+	// available at the near end.
+	const room = nearRoom(shownPitch);
+	const over = cardMm > room;
+
+	document.getElementById("read").innerHTML =
+		`pitch <b>${shownPitch.toFixed(0)}</b> mm · panel <b>${shownPanelMm.toFixed(0)}</b>` +
+		(fit < 0.999 ? ` · <b>${Math.round(fit * 100)}%</b>` : "") + `<br>` +
+		`eyes cross at <b>${Math.round(crossAt(shownPitch))}</b> mm<br>` +
+		`card <b class="${over ? "bad" : ""}">+${cardMm.toFixed(1)}</b> of <b>+${room.toFixed(0)}</b> mm<br>` +
+		`card sits at <b>${Math.round(appearAt(cardMm, shownPitch))}</b> mm`;
+
+	const note = document.getElementById("note");
+	note.className = over ? "bad" : "";
+	note.textContent = over
+		? "past the near limit · the eyes cannot cross this hard, so the card will not fuse"
+		: "the card should float just off the glass · the small type is the test, not the shape";
+}
+
+// ── controls ─────────────────────────────────────────────────────────────────────────────
+const panelInput = document.getElementById("panel");
+const gutterInput = document.getElementById("gutter");
+const cardInput = document.getElementById("card");
+const typeInput = document.getElementById("type");
+
+function syncControls() {
+	document.getElementById("panelOut").textContent = panelMm.toFixed(0) + " mm";
+	document.getElementById("gutterOut").textContent = gutterMm.toFixed(0) + " mm";
+	document.getElementById("cardOut").textContent = cardMm.toFixed(1) + " mm";
+	document.getElementById("typeOut").textContent = Math.round(typeScale * 100) + "%";
+	document.getElementById("mode").textContent = crossed ? "crossed" : "parallel";
+}
+
+panelInput.value = panelMm;
+gutterInput.value = gutterMm;
+cardInput.value = Math.min(3000, cardMm * 100);
+typeInput.value = typeScale * 100;
+
+panelInput.addEventListener("input", () => { panelMm = Number(panelInput.value); syncControls(); render(); });
+gutterInput.addEventListener("input", () => { gutterMm = Number(gutterInput.value); syncControls(); render(); });
+cardInput.addEventListener("input", () => { cardMm = Number(cardInput.value) / 100; syncControls(); render(); });
+typeInput.addEventListener("input", () => { typeScale = Number(typeInput.value) / 100; syncControls(); render(); });
+document.getElementById("mode").addEventListener("click", () => { crossed = !crossed; syncControls(); render(); });
+window.addEventListener("resize", render);
+window.addEventListener("keydown", (e) => { if (e.key === "v") { crossed = !crossed; syncControls(); render(); } });
+
+syncControls();
+render();
+</script>
+</body>
+</html>
