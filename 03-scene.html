@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>03 · scene</title>
+<style>
+	:root { --paper: #f6f3ec; --ink: #1d1a17; --soft: #b9b1a4; --accent: #a8332a; --line: #ded7c9; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink);
+		font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+	#wrap { position: fixed; inset: 0; display: grid; place-items: center; padding-bottom: 24px; }
+	#pair { display: block; }
+	#read { position: fixed; right: 18px; top: 12px; text-align: right; color: var(--soft);
+		font-variant-numeric: tabular-nums; line-height: 1.65; font-size: 12px; }
+	#read b { color: var(--ink); font-weight: 500; }
+	#read .bad { color: var(--accent); }
+	#controls { position: fixed; left: 0; right: 0; bottom: 0; padding: 13px 20px 16px;
+		display: flex; gap: 22px; align-items: center; justify-content: center;
+		border-top: 1px solid var(--line); background: var(--paper); }
+	.ctl { display: flex; align-items: center; gap: 9px; }
+	.ctl label { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
+	input[type=range] { width: 98px; accent-color: var(--accent); }
+	.ctl output { font-variant-numeric: tabular-nums; min-width: 50px; }
+	#nav { position: fixed; left: 18px; top: 12px; display: flex; gap: 14px; align-items: baseline; }
+	#nav a { color: var(--soft); text-decoration: none; letter-spacing: .08em; }
+	#nav a.here { color: var(--ink); }
+	#mode { color: var(--soft); font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+		margin-left: 8px; cursor: pointer; border: 0; background: 0; padding: 0; font-family: inherit; }
+	#mode:hover { color: var(--ink); }
+	#note { position: fixed; left: 18px; bottom: 74px; max-width: 330px; color: var(--soft);
+		font-size: 12px; line-height: 1.5; }
+	#note.bad { color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="pair"></canvas></div>
+<div id="read"></div>
+<div id="note"></div>
+<div id="controls">
+	<div class="ctl"><label>panel</label><input id="panel" type="range" min="30" max="140" value="62"><output id="panelOut"></output></div>
+	<div class="ctl"><label>gutter</label><input id="gutter" type="range" min="0" max="60" value="3"><output id="gutterOut"></output></div>
+	<div class="ctl"><label>depth</label><input id="depth" type="range" min="0" max="600" value="100"><output id="depthOut"></output></div>
+	<div class="ctl"><label>plane</label><input id="plane" type="range" min="8" max="80" value="16"><output id="planeOut"></output></div>
+</div>
+<nav id="nav"><a href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a class="here" href="03-scene.html">03</a><button id="mode">crossed</button></nav>
+
+<script>
+window.addEventListener("error", (e) => {
+	document.title = "ERR " + e.message;
+	const note = document.getElementById("note");
+	if (note) { note.textContent = e.message + " @ line " + e.lineno; note.className = "bad"; }
+});
+
+const params = new URLSearchParams(location.search);
+const cal = { pxPerMm: 3.64, distanceMm: 600, eyeMm: 65, nearMm: 250 };
+try { Object.assign(cal, JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}")); } catch {}
+let crossed = params.get("view") !== "parallel";
+
+const canvas = document.getElementById("pair");
+const gl = canvas.getContext("webgl", { antialias: true, alpha: false, preserveDrawingBuffer: true });
+if (!gl) throw new Error("no webgl on this browser");
+
+// ── what a free-viewed pair costs, in full ───────────────────────────────────────────────
+//
+// The pair sits on the glass at pitch S (panel + gutter). With the viewer's eyes E apart at
+// distance D from the glass, the images fuse at
+//   crossed    d = D E / (S + E)
+//   parallel   d = D E / (E − S), and not at all once S ≥ E.
+// Turning the knob that matters: the eyes cross at d when  S = E (D/d − 1).
+//
+// An off-axis pair – two cameras b apart, frustums sheared so the convergence plane lands on the
+// same pixel in both – separates a point at depth z by
+//   sep = f b (1/z − 1/P)
+// millimetres, f the panel's focal length in millimetres and P the plane. That point then appears
+// at  E D / (sep + S + E).
+//
+// Two walls follow. Far: sep may not fall below −S, or the eyes would have to turn outward past
+// parallel. Near: the eyes cannot cross nearer than their comfort limit. A pair with a small
+// pitch has only a small far room and needs hyperstereo to show any depth at all - that is the
+// trade this page exists to make visible.
+
+const crossAt = (pitch) => cal.eyeMm * cal.distanceMm / (cal.eyeMm + pitch);
+const appearAt = (sep, pitch) => cal.eyeMm * cal.distanceMm / (sep + pitch + cal.eyeMm);
+const nearRoom = (pitch) => Math.max(0, cal.eyeMm * cal.distanceMm / cal.nearMm - pitch - cal.eyeMm);
+
+let panelMm = 62;       // one image's width on the glass
+let gutterMm = 3;       // the gap between them; the pitch is the two added
+let eyes = 1;           // the baseline, as a multiple of the viewer's own eye separation
+let planeM = 1.6;       // metres to zero separation, in scene units
+const HFOV = 45 * Math.PI / 180;
+
+// ── the scene, measured against what the picture can show ────────────────────────────────
+//
+// The visible width at the plane is 2 tan(HFOV/2) · P, and everything is sized as a fraction of
+// it. That way the composition frames itself at any plane depth instead of becoming a close-up of
+// one post at some settings and a speck at others.
+const objects = [];
+function buildScene() {
+	const W = 2 * Math.tan(HFOV / 2) * planeM;
+	const stone = [0.83, 0.79, 0.71], red = [0.68, 0.21, 0.16], green = [0.30, 0.45, 0.35];
+	const blue = [0.23, 0.35, 0.46], sand = [0.88, 0.76, 0.53];
+
+	objects.length = 0;
+	objects.push({ kind: "ground", colour: [0.89, 0.88, 0.82] });
+
+	// Standing on the plane: zero separation, so this is what the eyes lock onto.
+	objects.push({ kind: "box", at: [0, 0, planeM], size: [0.045 * W, 0.30 * W, 0.045 * W], colour: red });
+	objects.push({ kind: "box", at: [0, 0.28 * W, planeM], size: [0.18 * W, 0.026 * W, 0.026 * W], colour: red });
+
+	// Nearer than the plane: what has to be paid for at the near end.
+	objects.push({ kind: "box", at: [-0.26 * W, 0, planeM - 0.40 * W], size: [0.10 * W, 0.10 * W, 0.10 * W], colour: sand });
+	objects.push({ kind: "box", at: [0.24 * W, 0, planeM - 0.58 * W], size: [0.08 * W, 0.08 * W, 0.08 * W], colour: green });
+
+	// A ladder of posts walking away: the depth the eye reads first.
+	for (let i = 0; i < 7; i++) {
+		const z = planeM - 0.30 * W + i * 0.19 * W;
+		const x = (i % 2 === 0 ? -1 : 1) * (0.36 + i * 0.03) * W;
+		const tall = (0.18 + (i % 3) * 0.05) * W;
+		objects.push({ kind: "box", at: [x, 0, z], size: [0.045 * W, tall, 0.045 * W],
+			colour: i % 3 === 0 ? red : i % 3 === 1 ? stone : sand });
+	}
+
+	// The back of the room, and two blocks holding the sides.
+	objects.push({ kind: "box", at: [0, 0, planeM + 1.05 * W], size: [1.9 * W, 0.50 * W, 0.09 * W], colour: stone });
+	objects.push({ kind: "box", at: [0, 0.27 * W, planeM + 1.00 * W], size: [0.36 * W, 0.18 * W, 0.09 * W], colour: blue });
+	objects.push({ kind: "box", at: [-0.62 * W, 0, planeM + 0.52 * W], size: [0.15 * W, 0.21 * W, 0.15 * W], colour: green });
+	objects.push({ kind: "box", at: [0.64 * W, 0, planeM + 0.18 * W], size: [0.17 * W, 0.14 * W, 0.17 * W], colour: sand });
+}
+
+function depthRange() {
+	let near = Infinity, far = 0;
+	for (const o of objects) {
+		if (o.kind !== "box") continue;
+		near = Math.min(near, o.at[2] - o.size[2] / 2);
+		far = Math.max(far, o.at[2] + o.size[2] / 2);
+	}
+	return { near: Math.max(0.1, near), far };
+}
+
+// ── geometry ─────────────────────────────────────────────────────────────────────────────
+const boxMesh = (() => {
+	const p = [], n = [], i = [];
+	const face = (verts, normal) => {
+		const base = p.length / 3;
+		for (const v of verts) { p.push(v[0], v[1], v[2]); n.push(normal[0], normal[1], normal[2]); }
+		i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+	};
+	const a = [-0.5, -0.5, -0.5], b = [0.5, 0.5, 0.5];
+	face([[a[0], a[1], b[2]], [b[0], a[1], b[2]], [b[0], b[1], b[2]], [a[0], b[1], b[2]]], [0, 0, 1]);
+	face([[b[0], a[1], a[2]], [a[0], a[1], a[2]], [a[0], b[1], a[2]], [b[0], b[1], a[2]]], [0, 0, -1]);
+	face([[a[0], a[1], a[2]], [a[0], a[1], b[2]], [a[0], b[1], b[2]], [a[0], b[1], a[2]]], [-1, 0, 0]);
+	face([[b[0], a[1], b[2]], [b[0], a[1], a[2]], [b[0], b[1], a[2]], [b[0], b[1], b[2]]], [1, 0, 0]);
+	face([[a[0], b[1], b[2]], [b[0], b[1], b[2]], [b[0], b[1], a[2]], [a[0], b[1], a[2]]], [0, 1, 0]);
+	face([[a[0], a[1], a[2]], [b[0], a[1], a[2]], [b[0], a[1], b[2]], [a[0], a[1], b[2]]], [0, -1, 0]);
+	return { p: new Float32Array(p), n: new Float32Array(n), i: new Uint16Array(i) };
+})();
+
+const groundMesh = {
+	p: new Float32Array([-400, 0, -400, 400, 0, -400, 400, 0, 400, -400, 0, 400]),
+	n: new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]),
+	i: new Uint16Array([0, 1, 2, 0, 2, 3]),
+};
+
+// ── shaders ──────────────────────────────────────────────────────────────────────────────
+const vs = `
+attribute vec3 aPos; attribute vec3 aNormal;
+uniform mat4 uMvp; uniform mat4 uModel;
+varying vec3 vNormal; varying vec3 vWorld;
+void main() {
+	vec4 world = uModel * vec4(aPos, 1.0);
+	vNormal = (uModel * vec4(aNormal, 0.0)).xyz;
+	vWorld = world.xyz;
+	gl_Position = uMvp * vec4(aPos, 1.0);
+}`;
+const fs = `
+precision mediump float;
+varying vec3 vNormal; varying vec3 vWorld;
+uniform vec3 uColour; uniform vec3 uSky;
+void main() {
+	vec3 n = normalize(vNormal);
+	float lambert = max(dot(n, normalize(vec3(-0.45, 0.85, -0.3))), 0.0);
+	vec3 lit = uColour * (0.46 + 0.66 * lambert);
+	float haze = clamp((length(vWorld.xz) - 0.4 * abs(vWorld.z)) / 2.4, 0.0, 1.0);
+	gl_FragColor = vec4(mix(lit, uSky, haze * 0.8), 1.0);
+}`;
+
+function program(a, b) {
+	const make = (type, source) => {
+		const shader = gl.createShader(type);
+		gl.shaderSource(shader, source);
+		gl.compileShader(shader);
+		if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+		return shader;
+	};
+	const p = gl.createProgram();
+	gl.attachShader(p, make(gl.VERTEX_SHADER, a));
+	gl.attachShader(p, make(gl.FRAGMENT_SHADER, b));
+	gl.linkProgram(p);
+	if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+	return p;
+}
+const prog = program(vs, fs);
+const attr = { pos: gl.getAttribLocation(prog, "aPos"), normal: gl.getAttribLocation(prog, "aNormal") };
+const uni = {
+	mvp: gl.getUniformLocation(prog, "uMvp"), model: gl.getUniformLocation(prog, "uModel"),
+	colour: gl.getUniformLocation(prog, "uColour"), sky: gl.getUniformLocation(prog, "uSky"),
+};
+
+function upload(data) {
+	const pos = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, pos);
+	gl.bufferData(gl.ARRAY_BUFFER, data.p, gl.STATIC_DRAW);
+	const normal = gl.createBuffer();
+	gl.bindBuffer(gl.ARRAY_BUFFER, normal);
+	gl.bufferData(gl.ARRAY_BUFFER, data.n, gl.STATIC_DRAW);
+	const index = gl.createBuffer();
+	gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, index);
+	gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, data.i, gl.STATIC_DRAW);
+	return { pos, normal, index, count: data.i.length };
+}
+const meshes = { box: upload(boxMesh), ground: upload(groundMesh) };
+
+// ── matrix kit ───────────────────────────────────────────────────────────────────────────
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const crossVec = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+
+// Off-axis. The camera slides by half the baseline and the frustum is sheared by the same amount
+// the other way, so the convergence plane lands on the same pixel in both images. A toe-in would
+// instead leave the two images at different heights near their edges, and eyes refuse that.
+function frustum(l, r, b, t, n, f) {
+	const out = new Float32Array(16);
+	out[0] = 2 * n / (r - l);
+	out[5] = 2 * n / (t - b);
+	out[8] = (r + l) / (r - l);
+	out[9] = (t + b) / (t - b);
+	out[10] = -(f + n) / (f - n);
+	out[11] = -1;
+	out[14] = -2 * f * n / (f - n);
+	return out;
+}
+function lookAt(eye, target, up) {
+	const z = norm(sub(eye, target));
+	const x = norm(crossVec(up, z));
+	const y = crossVec(z, x);
+	return new Float32Array([
+		x[0], y[0], z[0], 0,
+		x[1], y[1], z[1], 0,
+		x[2], y[2], z[2], 0,
+		-dot(x, eye), -dot(y, eye), -dot(z, eye), 1,
+	]);
+}
+function multiply(a, b) {
+	const out = new Float32Array(16);
+	for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
+		let v = 0;
+		for (let k = 0; k < 4; k++) v += a[k * 4 + r] * b[c * 4 + k];
+		out[c * 4 + r] = v;
+	}
+	return out;
+}
+function project(m, p) {
+	const w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];
+	return [(m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12]) / w,
+		(m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13]) / w];
+}
+
+// ── render ───────────────────────────────────────────────────────────────────────────────
+function render() {
+	// The panel is one image's width and the gutter is the gap between them; the pitch - the thing
+	// the eyes must cross for - is the two added. Nothing else sets the pitch, so the number in
+	// the readout and the number on the glass cannot disagree.
+	const sizePanelMm = Math.max(6, panelMm);
+	const sizeGutterMm = Math.max(0, gutterMm);
+
+	const panelPx = sizePanelMm * cal.pxPerMm;
+	const gutterPx = sizeGutterMm * cal.pxPerMm;
+	const totalPx = panelPx * 2 + gutterPx;
+
+	// A pair is only viewable at its true physical size, so if the window cannot hold it the pair
+	// is scaled and every number below is recomputed from the scaled size. The readout then
+	// describes what is really in front of the eyes, not what was asked for.
+	const fit = Math.min(1, (window.innerWidth - 36) / totalPx);
+	const shownPanelMm = sizePanelMm * fit;
+	const shownGutterMm = sizeGutterMm * fit;
+	// Scaling changes the pitch, and the pitch is what the eyes have to cross for, so it is
+	// restated here rather than carried down from above.
+	const realPitch = shownPanelMm + shownGutterMm;
+
+	const heightPx = Math.min(window.innerHeight - 148, shownPanelMm * cal.pxPerMm * 0.72);
+
+	// Millimetres of glass per radian: the panel is shownPanelMm wide and subtends the whole field
+	// of view, so this is a property of the panel and the one scale that turns a world offset into
+	// a distance on the glass.
+	const focalMm = (shownPanelMm / 2) / Math.tan(HFOV / 2);
+
+	const range = depthRange();
+	const room = nearRoom(realPitch);
+	const baseline = eyes * cal.eyeMm / 1000;          // metres
+	const separationAt = (z) => focalMm * baseline * (1 / z - 1 / planeM);
+	const nearSep = separationAt(range.near);
+	const farSep = separationAt(range.far);
+
+	// Camera at tabletop height, looking down the corridor.
+	const W = 2 * Math.tan(HFOV / 2) * planeM;
+	const eye = [0, 0.30 * W, 0];
+	const target = [0, 0.09 * W, planeM];
+	const up = [0, 1, 0];
+
+	const halfWidth = Math.tan(HFOV / 2) * planeM;
+	const halfHeight = halfWidth * (heightPx / (shownPanelMm * cal.pxPerMm));
+	const near = 0.02, far = 400, k = near / planeM;
+
+	const forward = norm(sub(target, eye));
+	const right = norm(crossVec(forward, up));
+	const view = [], projection = [];
+
+	for (const side of [-1, 1]) {
+		const at = eye.map((v, i) => v + right[i] * side * baseline / 2);
+		view.push(lookAt(at, at.map((v, i) => v + forward[i]), up));
+		projection.push(frustum(
+			(-halfWidth - side * baseline / 2) * k, (halfWidth - side * baseline / 2) * k,
+			-halfHeight * k, halfHeight * k, near, far));
+	}
+
+	const dpr = Math.min(2, window.devicePixelRatio || 1);
+	canvas.style.width = Math.round(totalPx * fit) + "px";
+	canvas.style.height = Math.round(heightPx) + "px";
+	canvas.width = Math.round(totalPx * fit * dpr);
+	canvas.height = Math.round(heightPx * dpr);
+
+	const sky = [0.89, 0.91, 0.91];
+	gl.viewport(0, 0, canvas.width, canvas.height);
+	gl.disable(gl.SCISSOR_TEST);
+	gl.clearColor(sky[0], sky[1], sky[2], 1);
+	gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+	gl.useProgram(prog);
+	gl.uniform3fv(uni.sky, sky);
+	gl.enable(gl.DEPTH_TEST);
+
+	// Crossed eyes: the left eye looks at the RIGHT image, so the right panel carries the left
+	// eye's picture. Backwards here is the commonest way a pair is built wrong.
+	const viewOrder = crossed ? [view[1], view[0]] : view;
+	const projOrder = crossed ? [projection[1], projection[0]] : projection;
+
+	const panelDevice = Math.round(shownPanelMm * cal.pxPerMm * dpr);
+	const gapDevice = Math.round(shownGutterMm * cal.pxPerMm * dpr);
+
+	for (let side = 0; side < 2; side++) {
+		const at = side === 0 ? 0 : panelDevice + gapDevice;
+		gl.viewport(at, 0, panelDevice, canvas.height);
+		gl.scissor(at, 0, panelDevice, canvas.height);
+		gl.enable(gl.SCISSOR_TEST);
+		const vp = multiply(projOrder[side], viewOrder[side]);
+
+		for (const o of objects) {
+			const mesh = meshes[o.kind === "ground" ? "ground" : "box"];
+			const model = modelOf(o);
+			gl.uniformMatrix4fv(uni.model, false, model);
+			gl.uniformMatrix4fv(uni.mvp, false, multiply(vp, model));
+			gl.uniform3fv(uni.colour, o.colour);
+
+			gl.bindBuffer(gl.ARRAY_BUFFER, mesh.pos);
+			gl.enableVertexAttribArray(attr.pos);
+			gl.vertexAttribPointer(attr.pos, 3, gl.FLOAT, false, 0, 0);
+			gl.bindBuffer(gl.ARRAY_BUFFER, mesh.normal);
+			gl.enableVertexAttribArray(attr.normal);
+			gl.vertexAttribPointer(attr.normal, 3, gl.FLOAT, false, 0, 0);
+			gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.index);
+			gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+		}
+	}
+	gl.disable(gl.SCISSOR_TEST);
+
+	const rig = {
+		pitch: realPitch, panelMm: shownPanelMm, baseline, focalMm, fit, room, range,
+		nearSep, farSep, view, projection, eye, forward,
+	};
+	readout(rig);
+	window.__rig = rig;
+}
+
+function modelOf(o) {
+	if (o.kind === "ground") return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+	const [sx, sy, sz] = o.size, [x, y, z] = o.at;
+	return new Float32Array([sx, 0, 0, 0, 0, sy, 0, 0, 0, 0, sz, 0, x, y + sy / 2, z, 1]);
+}
+
+// ── readout ──────────────────────────────────────────────────────────────────────────────
+function readout(r) {
+	const crossing = crossAt(r.pitch);
+	// Three separate ways for a pair to be unviewable, and they are worth telling apart because
+	// each has a different cure.
+	const crossTooClose = crossing < cal.nearMm;
+	const overNear = r.nearSep > r.room + 0.05;
+	const wallEyed = r.farSep + r.pitch < 0;
+
+	document.getElementById("read").innerHTML =
+		`pitch <b>${r.pitch.toFixed(0)}</b> mm · panel <b>${r.panelMm.toFixed(0)}</b>` +
+		(r.fit < 0.999 ? ` · <b>${Math.round(r.fit * 100)}%</b>` : "") + `<br>` +
+		`eyes cross at <b class="${crossTooClose ? "bad" : ""}">${Math.round(crossing)}</b> mm<br>` +
+		`near <b class="${overNear ? "bad" : ""}">+${r.nearSep.toFixed(1)}</b> of <b>+${r.room.toFixed(0)}</b> mm<br>` +
+		`far <b class="${wallEyed ? "bad" : ""}">${r.farSep.toFixed(1)}</b> of <b>−${r.pitch.toFixed(0)}</b> mm<br>` +
+		`baseline <b>${(r.baseline * 1000).toFixed(0)}</b> mm · <b>${eyes.toFixed(1)}×</b> eyes<br>` +
+		`appears <b>${Math.round(appearAt(r.nearSep, r.pitch))}</b> to ` +
+		`<b>${Math.round(Math.min(appearAt(r.farSep, r.pitch), 99999))}</b> mm`;
+
+	const note = document.getElementById("note");
+	note.className = crossTooClose || overNear || wallEyed ? "bad" : "";
+	note.textContent = crossTooClose
+		? "the pitch alone crosses closer than the eyes can hold · narrow the panel or open the gutter"
+		: overNear
+			? "past the near limit · the eyes would have to cross closer than they can hold"
+			: wallEyed
+				? "past the far limit · the eyes would have to turn outward past parallel"
+				: crossed
+					? "crossed eyes · what stands nearer than the post floats off the glass"
+					: "parallel eyes · the eyes relax and look through the glass";
+}
+
+// ── controls ─────────────────────────────────────────────────────────────────────────────
+const panelInput = document.getElementById("panel");
+const gutterInput = document.getElementById("gutter");
+const depthInput = document.getElementById("depth");
+const planeInput = document.getElementById("plane");
+
+function syncControls() {
+	document.getElementById("panelOut").textContent = panelMm.toFixed(0) + " mm";
+	document.getElementById("gutterOut").textContent = gutterMm.toFixed(0) + " mm";
+	document.getElementById("depthOut").textContent = eyes.toFixed(1) + "×";
+	document.getElementById("planeOut").textContent = planeM.toFixed(2) + " m";
+	document.getElementById("mode").textContent = crossed ? "crossed" : "parallel";
+}
+
+panelInput.value = panelMm;
+gutterInput.value = gutterMm;
+depthInput.value = eyes * 100;
+planeInput.value = planeM * 10;
+
+panelInput.addEventListener("input", () => { panelMm = Number(panelInput.value); syncControls(); render(); });
+gutterInput.addEventListener("input", () => { gutterMm = Number(gutterInput.value); syncControls(); render(); });
+depthInput.addEventListener("input", () => { eyes = Number(depthInput.value) / 100; syncControls(); render(); });
+planeInput.addEventListener("input", () => {
+	planeM = Number(planeInput.value) / 10; buildScene(); syncControls(); render();
+});
+document.getElementById("mode").addEventListener("click", () => { crossed = !crossed; syncControls(); render(); });
+window.addEventListener("resize", () => render());
+window.addEventListener("keydown", (e) => { if (e.key === "v") { crossed = !crossed; syncControls(); render(); } });
+
+buildScene();
+syncControls();
+render();
+
+// ?probe=1 states the one thing the eye cannot check: whether the convergence plane lands on the
+// same pixel in both images. Everything else here is judged by looking at it.
+if (params.get("probe") === "1") {
+	const r = window.__rig;
+	// The zero-parallax plane is perpendicular to the view axis at planeM, and the camera looks
+	// slightly down, so it is not the world plane z = planeM. Aiming at that one would measure the
+	// tilt and call it a stereo error.
+	const at = [r.eye[0] + r.forward[0] * planeM, r.eye[1] + r.forward[1] * planeM,
+		r.eye[2] + r.forward[2] * planeM];
+	const a = project(multiply(r.projection[0], r.view[0]), at);
+	const b = project(multiply(r.projection[1], r.view[1]), at);
+	const mm = Math.abs(a[0] - b[0]) * r.focalMm;
+	document.title = `PROBE plane ${mm.toFixed(5)} mm apart · dy ${(a[1] - b[1]).toFixed(6)}`;
+}
+</script>
+</body>
+</html>

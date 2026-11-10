@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>02 · calibration</title>
+<style>
+	:root { --paper: #f6f3ec; --ink: #1d1a17; --soft: #b9b1a4; --line: #ded7c9;
+		--accent: #a8332a; }
+	* { box-sizing: border-box; }
+	html, body { margin: 0; background: var(--paper); color: var(--ink);
+		font: 13px/1.45 "Segoe UI", system-ui, sans-serif; }
+	body { padding: 56px 32px 40px; max-width: 1080px; margin: 0 auto; }
+	nav { position: fixed; left: 14px; top: 12px; display: flex; gap: 14px; }
+	nav a { color: var(--soft); text-decoration: none; letter-spacing: .08em; }
+	nav a.here { color: var(--ink); }
+	h2 { font-size: 11px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+		color: var(--soft); margin: 40px 0 10px; }
+	h2:first-of-type { margin-top: 0; }
+	.ruler { height: 84px; border: 1px solid var(--line); border-radius: 10px;
+		display: flex; align-items: center; justify-content: center; position: relative;
+		background: #fffefb; overflow: hidden; }
+	.bar { height: 34px; background: var(--ink); position: relative; border-radius: 2px; }
+	.bar::before, .bar::after { content: ""; position: absolute; top: -9px; bottom: -9px;
+		width: 2px; background: var(--accent); }
+	.bar::before { left: 0; } .bar::after { right: 0; }
+	.bar span { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+		color: #fffefb; font-size: 11px; letter-spacing: .12em; white-space: nowrap; }
+	.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+	.cell { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fffefb; }
+	.cell label { display: block; font-size: 10px; letter-spacing: .14em; text-transform: uppercase;
+		color: var(--soft); margin-bottom: 6px; }
+	.cell input { width: 100%; border: 0; background: transparent; color: var(--ink);
+		font: 500 22px/1.1 "Segoe UI", system-ui, sans-serif; font-variant-numeric: tabular-nums;
+		padding: 0; outline: none; }
+	.cell .mm { color: var(--soft); font-size: 12px; margin-left: 4px; }
+	.out { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+	.out .cell div { font-size: 30px; font-weight: 300; font-variant-numeric: tabular-nums;
+		letter-spacing: -.01em; }
+	.out .cell div small { font-size: 13px; color: var(--soft); font-weight: 400; margin-left: 3px; }
+	.out .cell p { margin: 6px 0 0; color: var(--soft); font-size: 12px; }
+	.warn div { color: var(--accent); }
+	.compare { position: relative; height: 132px; border: 1px solid var(--line); border-radius: 10px;
+		background: #fffefb; overflow: hidden; }
+	.compare .pair { position: absolute; top: 18px; height: 60px; border: 2px solid var(--ink);
+		border-radius: 4px; }
+	.compare .pitch { position: absolute; top: 92px; height: 1px; background: var(--soft); }
+	.compare .pitch::before, .compare .pitch::after { content: ""; position: absolute; top: -4px;
+		height: 9px; width: 1px; background: var(--soft); }
+	.compare .pitch::before { left: 0; } .compare .pitch::after { right: 0; }
+	.compare .pitch span { position: absolute; left: 50%; top: 4px; transform: translateX(-50%);
+		font-size: 11px; color: var(--soft); font-variant-numeric: tabular-nums; }
+	.eyes { position: absolute; top: 84px; height: 0; border-top: 1px dashed var(--accent); }
+	.eyes span { position: absolute; top: -5px; width: 9px; height: 9px; border-radius: 50%;
+		background: var(--accent); }
+	.eyes span:first-child { left: -4px; } .eyes span:last-child { right: -4px; }
+	.side { border: 1px solid var(--line); border-radius: 10px; background: #fffefb; }
+	.side svg { display: block; width: 100%; height: auto; }
+	.caption { color: var(--soft); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<nav><a href="01-fusion.html">01</a><a class="here" href="02-calibration.html">02</a><a href="03-scene.html">03</a></nav>
+
+<h2>The glass, measured</h2>
+<div class="ruler"><div class="bar" id="bar"><span id="barText">100 mm</span></div></div>
+
+<h2>What is true of this screen</h2>
+<div class="grid">
+	<div class="cell"><label>pixels per millimetre</label>
+		<input id="pxmm" type="number" step="0.001" value="3.640"></div>
+	<div class="cell"><label>viewing distance</label>
+		<input id="distance" type="number" step="10" value="600"><span class="mm">mm</span></div>
+	<div class="cell"><label>eye separation</label>
+		<input id="eye" type="number" step="1" value="65"><span class="mm">mm</span></div>
+	<div class="cell"><label>image pitch</label>
+		<input id="pitch" type="number" step="5" value="65"><span class="mm">mm</span></div>
+</div>
+
+<h2>What follows from it</h2>
+<div class="out">
+	<div class="cell" id="cross"><span></span><div id="crossD">—</div>
+		<p>crossed eyes · pitch minus eyes</p></div>
+	<div class="cell" id="parallel"><span></span><div id="parallelD">—</div>
+		<p>parallel eyes · pitch plus eyes</p></div>
+	<div class="cell" id="budget"><span></span><div id="budgetPx">—</div>
+		<p>widest image at 250 mm</p></div>
+</div>
+
+<h2>The pair, at true size</h2>
+<div class="compare" id="compare">
+	<div class="pair" id="pairL"></div>
+	<div class="pair" id="pairR"></div>
+	<div class="pitch" id="pitchBar"><span id="pitchText"></span></div>
+	<div class="eyes" id="eyes"><span></span><span></span></div>
+</div>
+<div class="caption" id="caption"></div>
+
+<h2>Seen from the side</h2>
+<div class="side"><svg id="side" viewBox="0 0 900 260" preserveAspectRatio="xMidYMid meet"></svg></div>
+
+<script>
+const stored = (() => {
+	try { return JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}"); } catch { return {}; }
+})();
+
+const pxmm = document.getElementById("pxmm");
+const distance = document.getElementById("distance");
+const eye = document.getElementById("eye");
+const pitch = document.getElementById("pitch");
+
+if (stored.pxPerMm) pxmm.value = stored.pxPerMm.toFixed(3);
+if (stored.distanceMm) distance.value = stored.distanceMm;
+if (stored.eyeMm) eye.value = stored.eyeMm;
+
+function read() {
+	return {
+		pxPerMm: Math.max(0.5, Number(pxmm.value) || 3.64),
+		distanceMm: Math.max(80, Number(distance.value) || 600),
+		eyeMm: Math.max(30, Number(eye.value) || 65),
+		pitchMm: Math.max(1, Number(pitch.value) || 65),
+	};
+}
+
+function compute() {
+	const c = read();
+	// Eyes converge at d when the two images of the converged point are separated by
+	// S = E (D/d - 1). Solving for d with the images on the glass:
+	//   crossed  (each eye looks at the other image)  d = D E / (E + S)
+	//   parallel (each eye looks at its own image)    d = D E / (E - S)  for S < E
+	const crossD = c.distanceMm * c.eyeMm / (c.eyeMm + c.pitchMm);
+	const parallelD = c.pitchMm < c.eyeMm
+		? c.distanceMm * c.eyeMm / (c.eyeMm - c.pitchMm)
+		: Infinity;
+	// A near limit of 250 mm is where most people stop converging comfortably. The disparity
+	// that reaches it is the only disparity the scene may use.
+	const budgetMm = c.eyeMm * (c.distanceMm / 250 - 1);
+	return { ...c, crossD, parallelD, budgetMm };
+}
+
+function render() {
+	const c = compute();
+	localStorage.setItem("stereo.calibration", JSON.stringify({
+		pxPerMm: c.pxPerMm, distanceMm: c.distanceMm, eyeMm: c.eyeMm,
+	}));
+
+	document.getElementById("bar").style.width = (100 * c.pxPerMm) + "px";
+	const barWidth = 100 * c.pxPerMm;
+	const fits = barWidth < window.innerWidth - 80;
+	document.getElementById("barText").textContent = fits ? "100 mm" : "";
+
+	const cross = document.getElementById("crossD");
+	cross.innerHTML = `${Math.round(c.crossD)}<small>mm</small>`;
+	document.getElementById("cross").classList.toggle("warn", c.crossD < 220);
+
+	const par = document.getElementById("parallelD");
+	par.innerHTML = Number.isFinite(c.parallelD)
+		? `${Math.round(c.parallelD)}<small>mm</small>`
+		: `<small>no fusion · pitch wider than the eyes</small>`;
+	document.getElementById("parallel").classList.toggle("warn", !Number.isFinite(c.parallelD));
+
+	const budget = document.getElementById("budgetPx");
+	budget.innerHTML = `${Math.round(c.budgetMm * c.pxPerMm)}<small>px</small>`;
+	document.getElementById("budget").classList.toggle("warn", c.budgetMm < 1);
+
+	// The pair, drawn at the size it will really be.
+	const stage = document.getElementById("compare");
+	const pitchPx = c.pitchMm * c.pxPerMm;
+	const half = Math.min(pitchPx / 2, (stage.clientWidth - 24) / 2);
+	const mid = stage.clientWidth / 2;
+	const pairL = document.getElementById("pairL");
+	const pairR = document.getElementById("pairR");
+	const imageWidth = Math.min(half * 0.9, 320);
+	pairL.style.width = imageWidth + "px";
+	pairR.style.width = imageWidth + "px";
+	pairL.style.left = (mid - half - imageWidth / 2) + "px";
+	pairR.style.left = (mid + half - imageWidth / 2) + "px";
+
+	const pitchBar = document.getElementById("pitchBar");
+	pitchBar.style.left = (mid - half) + "px";
+	pitchBar.style.width = (half * 2) + "px";
+	document.getElementById("pitchText").textContent =
+		Math.round(c.pitchMm) + " mm · " + Math.round(pitchPx) + " px";
+
+	const eyeBar = document.getElementById("eyes");
+	const eyePx = Math.min(c.eyeMm * c.pxPerMm, stage.clientWidth);
+	eyeBar.style.left = (mid - eyePx / 2) + "px";
+	eyeBar.style.width = eyePx + "px";
+	eyeBar.title = Math.round(c.eyeMm) + " mm between the eyes";
+
+	document.getElementById("caption").textContent = pitchPx > stage.clientWidth - 24
+		? "the pair is wider than this window · shrink the pitch or the zoom"
+		: "";
+
+	drawSide(c);
+}
+
+function drawSide(c) {
+	// Side view, true to millimetres but scaled to fit. Eyes at the origin, the glass straight
+	// below them, and the two sight lines crossing where the pair is fused.
+	const svg = document.getElementById("side");
+	const W = 900, H = 260, padX = 60, padY = 44;
+	const D = c.distanceMm;
+	const span = Math.max(D * 1.02, c.pitchMm * 1.1, 400);
+	const sx = (mm) => padX + (mm / span) * (W - padX * 2);
+	const sy = (mm) => padY + (mm / Math.max(D, 300)) * (H - padY * 2);
+
+	const d = Math.min(c.crossD, D * 0.98);
+	const eyeGap = eyePx(c) / 2;
+
+	const L = { x: -c.eyeMm / 2, y: 0 };
+	const R = { x: c.eyeMm / 2, y: 0 };
+	const P = { x: 0, y: d };         // where the eyes meet, in front of the glass
+	const glassY = D;
+
+	const line = (a, b, style) =>
+		`<line x1="${sx(a.x + span / 2)}" y1="${sy(a.y)}" x2="${sx(b.x + span / 2)}" y2="${sy(b.y)}" ${style}/>`;
+
+	svg.innerHTML = `
+		<line x1="${sx(span / 2 - 0.5)}" y1="${sy(glassY)}" x2="${sx(span / 2 + 0.5)}" y2="${sy(glassY)}"
+			stroke="#1d1a17" stroke-width="2"/>
+		<line x1="${padX}" y1="${sy(glassY)}" x2="${W - padX}" y2="${sy(glassY)}"
+			stroke="#ded7c9" stroke-width="1"/>
+		${line(L, { x: 0, y: d }, 'stroke="#a8332a" stroke-width="1.5"')}
+		${line(R, { x: 0, y: d }, 'stroke="#a8332a" stroke-width="1.5"')}
+		${line({ x: 0, y: d }, { x: 0, y: glassY }, 'stroke="#a8332a" stroke-width="1" stroke-dasharray="4 5"')}
+		<circle cx="${sx(span / 2 - c.eyeMm / 2)}" cy="${sy(0)}" r="5" fill="#a8332a"/>
+		<circle cx="${sx(span / 2 + c.eyeMm / 2)}" cy="${sy(0)}" r="5" fill="#a8332a"/>
+		<circle cx="${sx(span / 2)}" cy="${sy(d)}" r="5" fill="#a8332a"/>
+		<text x="${sx(span / 2)}" y="${sy(d) - 14}" text-anchor="middle" fill="#1d1a17"
+			font-size="15" font-family="Segoe UI, system-ui">${Math.round(d)} mm</text>
+		<text x="${W - padX}" y="${sy(glassY) - 12}" text-anchor="end" fill="#b9b1a4"
+			font-size="13" font-family="Segoe UI, system-ui">glass · ${Math.round(D)} mm</text>
+	`;
+}
+
+function eyePx(c) { return c.eyeMm * c.pxPerMm; }
+
+for (const input of document.querySelectorAll("input")) {
+	input.addEventListener("input", render);
+}
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>

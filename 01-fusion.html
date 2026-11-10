@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>01 · fusion</title>
+<style>
+	:root { --paper: #f6f3ec; --ink: #1d1a17; --soft: #b9b1a4; --accent: #a8332a; }
+	* { box-sizing: border-box; }
+	html, body { height: 100%; margin: 0; background: var(--paper); color: var(--ink);
+		font: 13px/1.4 "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+	#stage { position: fixed; inset: 0; }
+	.panel { position: absolute; top: 50%; width: 220px; height: 220px;
+		transform: translate(-50%, -50%); }
+	canvas { width: 100%; height: 100%; display: block; }
+	#foot { position: fixed; left: 0; right: 0; bottom: 0; height: 64px;
+		display: flex; align-items: center; justify-content: center; gap: 10px; }
+	#steps { display: flex; gap: 8px; align-items: center; }
+	.step { width: 26px; height: 3px; background: var(--soft); border: 0; padding: 0;
+		cursor: pointer; border-radius: 2px; }
+	.step.on { background: var(--accent); }
+	#read { position: fixed; right: 14px; top: 12px; color: var(--soft);
+		font-variant-numeric: tabular-nums; letter-spacing: .04em; text-align: right; }
+	#nav { position: fixed; left: 14px; top: 12px; display: flex; gap: 14px; }
+	#nav a { color: var(--soft); text-decoration: none; letter-spacing: .08em; }
+	#nav a.here { color: var(--ink); }
+</style>
+</head>
+<body>
+<div id="stage">
+	<div class="panel" id="a"><canvas></canvas></div>
+	<div class="panel" id="b"><canvas></canvas></div>
+</div>
+<div id="foot"><div id="steps"></div></div>
+<div id="read"></div>
+<nav id="nav"><a class="here" href="01-fusion.html">01</a><a href="02-calibration.html">02</a><a href="03-scene.html">03</a></nav>
+
+<script>
+const SIZE = 220;
+const STEPS = [150, 190, 240, 300, 380, 480];
+const params = new URLSearchParams(location.search);
+
+const state = {
+	pitch: Number(params.get("pitch") ?? 240),
+	depth: 44,
+	step: 2,
+};
+
+let cal = { pxPerMm: 3.64, distanceMm: 600, eyeMm: 65 };
+try { Object.assign(cal, JSON.parse(localStorage.getItem("stereo.calibration") ?? "{}")); } catch {}
+
+const panelA = document.getElementById("a");
+const panelB = document.getElementById("b");
+const canvases = [panelA.querySelector("canvas"), panelB.querySelector("canvas")];
+
+for (const canvas of canvases) {
+	const dpr = Math.min(2, window.devicePixelRatio || 1);
+	canvas.width = SIZE * dpr;
+	canvas.height = SIZE * dpr;
+	canvas.getContext("2d").scale(dpr, dpr);
+}
+
+// eye: -1 draws the image the left eye sees, +1 the right eye's.
+// A feature closer to the viewer sits further right in the left eye's image and further left
+// in the right eye's. That difference is the whole of the depth, so it is the only thing that
+// separates the two panels.
+function paint(ctx, eye) {
+	const s = SIZE, c = s / 2;
+	ctx.clearRect(0, 0, s, s);
+
+	// Fusion lock: identical hairlines and edge ticks in both panels. Zero disparity, so they
+	// are what the eyes hold on to while the beads slide.
+	ctx.strokeStyle = "#d8d1c4";
+	ctx.lineWidth = 1;
+	for (const y of [22, s - 22]) {
+		ctx.beginPath();
+		ctx.moveTo(14, y); ctx.lineTo(s - 14, y);
+		ctx.stroke();
+	}
+	for (const x of [22, s - 22]) {
+		ctx.beginPath();
+		ctx.moveTo(x, 14); ctx.lineTo(x, 34);
+		ctx.moveTo(x, s - 34); ctx.lineTo(x, s - 14);
+		ctx.stroke();
+	}
+
+	// The frame is the zero-parallax plane: it fuses exactly on the glass.
+	ctx.strokeStyle = "#1d1a17";
+	ctx.lineWidth = 1.5;
+	roundRect(ctx, 8, 8, s - 16, s - 16, 18);
+	ctx.stroke();
+
+	// Five beads on one vertical line. Nearness runs +1 (closest) to -1 (farthest); fused, the
+	// column turns into a line receding into the page.
+	const beads = [1, 0.5, 0, -0.5, -1];
+	const color = ["#a8332a", "#c4682c", "#7a6a4f", "#4e7063", "#3f5f7a"];
+	beads.forEach((near, i) => {
+		const x = c - eye * near * state.depth * 0.5;
+		const y = 46 + i * 32;
+		ctx.beginPath();
+		ctx.arc(x, y, 9 - i * 0.6, 0, Math.PI * 2);
+		ctx.fillStyle = color[i];
+		ctx.fill();
+	});
+
+	// A ring on the glass with a ball held in front of it: the clearest single test of whether
+	// the fusion is holding. If the ball sits inside the ring, the pair is fused.
+	const ringX = c;
+	const ringY = s - 52;
+	ctx.beginPath();
+	ctx.arc(ringX, ringY, 22, 0, Math.PI * 2);
+	ctx.strokeStyle = "#1d1a17";
+	ctx.lineWidth = 2;
+	ctx.stroke();
+
+	ctx.beginPath();
+	ctx.arc(ringX - eye * state.depth * 0.5, ringY, 5, 0, Math.PI * 2);
+	ctx.fillStyle = "#a8332a";
+	ctx.fill();
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+	ctx.beginPath();
+	ctx.moveTo(x + r, y);
+	ctx.arcTo(x + w, y, x + w, y + h, r);
+	ctx.arcTo(x + w, y + h, x, y + h, r);
+	ctx.arcTo(x, y + h, x, y, r);
+	ctx.arcTo(x, y, x + w, y, r);
+	ctx.closePath();
+}
+
+function layout() {
+	// Cross-eye: the left eye's sight line crosses the midline and lands on the RIGHT panel,
+	// so the right panel shows the left eye's image. Parallel viewing is the other way round.
+	const cross = params.get("view") !== "parallel";
+	const rightImage = cross ? 0 : 1;   // panel index fed the right eye's image
+	const ctxs = canvases.map((c) => c.getContext("2d"));
+	paint(ctxs[rightImage], +1);
+	paint(ctxs[1 - rightImage], -1);
+
+	panelA.style.left = `calc(50% - ${state.pitch / 2}px)`;
+	panelB.style.left = `calc(50% + ${state.pitch / 2}px)`;
+
+	const mm = (state.pitch / cal.pxPerMm);
+	const d = cal.distanceMm * cal.eyeMm / (cal.eyeMm + mm);
+	document.getElementById("read").innerHTML =
+		`${state.pitch} px · ${mm.toFixed(0)} mm<br>` +
+		`<span style="color:var(--ink)">${d.toFixed(0)} mm</span>`;
+	renderSteps();
+}
+
+const steps = document.getElementById("steps");
+STEPS.forEach((pitch, i) => {
+	const button = document.createElement("button");
+	button.className = "step";
+	button.onclick = () => { state.step = i; state.pitch = pitch; layout(); };
+	steps.appendChild(button);
+});
+
+function renderSteps() {
+	[...steps.children].forEach((el, i) => el.classList.toggle("on", i === state.step));
+}
+
+let dragging = null;
+window.addEventListener("pointerdown", (e) => { dragging = { x: e.clientX, pitch: state.pitch }; });
+window.addEventListener("pointerup", () => { dragging = null; });
+window.addEventListener("pointermove", (e) => {
+	if (!dragging) return;
+	state.pitch = Math.max(140, Math.min(900, dragging.pitch + (e.clientX - dragging.x) * 2));
+	layout();
+});
+window.addEventListener("wheel", (e) => {
+	state.depth = Math.max(0, Math.min(90, state.depth - Math.sign(e.deltaY) * 4));
+	layout();
+}, { passive: true });
+window.addEventListener("resize", layout);
+window.addEventListener("keydown", (e) => {
+	const n = Number(e.key);
+	if (n >= 1 && n <= STEPS.length) { state.step = n - 1; state.pitch = STEPS[n - 1]; layout(); }
+});
+
+layout();
+</script>
+</body>
+</html>
