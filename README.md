@@ -13,7 +13,7 @@ node serve.mjs 8100        then open http://localhost:8100
 
 | | | |
 |---|---|---|
-| `01-fusion.html` | warm-up | Two panels, a bead column and a ball in a ring. Drag to widen the pitch until the pair locks; five preset pitches to work up through. |
+| `01-fusion.html` | warm-up | Two panels, a bead column and a ball in a ring. Drag anywhere to widen the pitch until the pair locks; arrows nudge it; six presets below. |
 | `02-calibration.html` | measure | Pixels per millimetre, viewing distance and eye separation, measured against a 100 mm bar. Stores them in `localStorage`. |
 | `03-scene.html` | the test | A room rendered twice, off-axis, into a pair, with the arithmetic on screen. |
 | `04-text.html` | the limit | A page with a floating card. Type is the hardest thing to fuse: a glyph half a pixel out turns to mush where a shape survives. |
